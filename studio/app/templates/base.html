@@ -12,15 +12,15 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glightbox/dist/css/glightbox.min.css">
 
     <!-- Custom Styles (modular) -->
-    <link rel="stylesheet" href="/static/css/modules/base.css">
-    <link rel="stylesheet" href="/static/css/modules/components.css">
-    <link rel="stylesheet" href="/static/css/modules/lightbox.css">
-    <link rel="stylesheet" href="/static/css/modules/ratings.css">
-    <link rel="stylesheet" href="/static/css/modules/editor.css">
-    <link rel="stylesheet" href="/static/css/modules/jobs.css">
-    <link rel="stylesheet" href="/static/css/modules/gallery.css">
-    <link rel="stylesheet" href="/static/css/modules/settings.css">
-    <link rel="stylesheet" href="/static/css/modules/dashboard.css">
+    <link rel="stylesheet" href="/static/css/modules/base.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/components.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/lightbox.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/ratings.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/editor.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/jobs.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/gallery.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/settings.css?v={{ asset_v }}">
+    <link rel="stylesheet" href="/static/css/modules/dashboard.css?v={{ asset_v }}">
 
     {% block extra_head %}{% endblock %}
 </head>
@@ -1273,12 +1273,25 @@
             container.appendChild(btn);
         }
 
+        // Stop touches inside the details card from bubbling to glightbox's
+        // slide-level drag/zoom handlers, so scrolling the card doesn't drag the
+        // image behind it. Attached once per description element (idempotent).
+        function isolateLightboxDetailsScroll() {
+            var desc = getCurrentLightboxDescription();
+            if (!desc || desc.dataset.scrollIsolated === '1') return;
+            desc.dataset.scrollIsolated = '1';
+            ['touchstart', 'touchmove', 'touchend', 'pointerdown', 'mousedown'].forEach(function(evt) {
+                desc.addEventListener(evt, function(e) { e.stopPropagation(); }, { passive: true });
+            });
+        }
+
         lightbox.on('open', function() {
             injectLightboxEditButton();
             injectLightboxDetailsToggleButton();
             injectLightboxCompareButton();
             setLightboxDetailsOpen(false);
             hydrateCurrentLightboxDescription();
+            isolateLightboxDetailsScroll();
             scheduleLightboxDetailsPosition();
             injectLightboxZoomHint();
         });
@@ -1287,6 +1300,7 @@
             injectLightboxCompareButton();
             setLightboxDetailsOpen(false);
             hydrateCurrentLightboxDescription();
+            isolateLightboxDetailsScroll();
             scheduleLightboxDetailsPosition();
             injectLightboxZoomHint();
         });

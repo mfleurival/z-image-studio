@@ -210,9 +210,11 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: var(--spacing-sm) var(--spacing-md);
-    margin: calc(-1 * var(--spacing-md));
-    margin-bottom: 0;
+    /* Align the label and the +/- icon to the panel's content box, matching the
+       other section headers. The old negative margin fought width:100% and
+       pulled the icon in from the right edge, so it never lined up. */
+    padding: var(--spacing-sm) 0;
+    margin: 0;
     background: transparent;
     border: none;
     color: var(--color-text-muted);
@@ -224,14 +226,33 @@
     transition: all var(--transition-fast);
 }
 
-.collapsible-section .collapsible-header:hover {
-    color: var(--color-text);
-    background: var(--color-bg-elevated);
+/* Only apply the hover background on devices that actually hover. On touch the
+   :hover state sticks after a tap, which left the ADVANCED header looking dark
+   once expanded. */
+@media (hover: hover) {
+    .collapsible-section .collapsible-header:hover {
+        color: var(--color-text);
+        background: var(--color-bg-elevated);
+    }
 }
 
 .collapsible-section .collapse-icon {
     font-size: 0.9rem;
     font-weight: 400;
+}
+
+/* Mobile: pull the +/- icon in from the edge and make it larger/heavier so
+   it's an easy tap target. */
+@media (max-width: 768px) {
+    .collapsible-section .collapsible-header {
+        padding-right: 8px;
+    }
+
+    .collapsible-section .collapse-icon {
+        font-size: 1.4rem;
+        font-weight: 700;
+        line-height: 1;
+    }
 }
 
 .collapsible-section .collapsible-body {
@@ -325,6 +346,21 @@
 
 .enhance-row .btn {
     flex-shrink: 0;
+}
+
+/* Mobile: shrink the Enhance button so the two dropdowns get more room, and
+   make the dropdown text smaller so it doesn't rival the header. */
+@media (max-width: 768px) {
+    .enhance-row .btn {
+        padding: var(--spacing-xs) var(--spacing-sm);
+        font-size: 0.8rem;
+    }
+
+    .enhance-row .form-select {
+        font-size: 0.85rem;
+        padding-top: var(--spacing-xs);
+        padding-bottom: var(--spacing-xs);
+    }
 }
 
 /* Setting Rows */
@@ -562,6 +598,19 @@
     padding: var(--spacing-md);
     font-size: 1rem;
     font-weight: 600;
+}
+
+/* Mobile: keep the Generate button clear of the device's rounded corners /
+   home indicator, and pill it so the corners are drawn in from the edge. */
+@media (max-width: 768px) {
+    .generate-section {
+        padding-bottom: calc(var(--spacing-lg) + env(safe-area-inset-bottom, 0px));
+    }
+
+    .btn-generate {
+        border-radius: var(--radius-full);
+        padding: var(--spacing-md) var(--spacing-lg);
+    }
 }
 
 /* Active Jobs Section - takes priority in layout */
@@ -916,9 +965,12 @@
     }
 
     .dashboard-content {
+        /* Must stay overflow:visible on mobile. An overflow-y:auto here turns
+           .dashboard-content into a scroll container whose top starts BELOW the
+           56px sticky header, which makes every sticky child with top:56px
+           double-count the header (rendering 56px too low) and leaves an empty
+           band under the nav that also clips the model selector. */
         overflow: visible;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
         height: auto;
         min-height: calc(100vh - 56px);
         min-height: calc(100dvh - 56px);

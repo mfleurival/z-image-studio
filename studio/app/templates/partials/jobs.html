@@ -6,6 +6,16 @@
             <h2>Generation Jobs</h2>
             <div class="jobs-header-right">
                 <span class="jobs-count">{{ total_jobs }} job{% if total_jobs != 1 %}s{% endif %}</span>
+                <!-- Filters toggle (mobile only, collapses the search + dropdowns) -->
+                <button type="button" class="filters-toggle-btn" onclick="toggleJobsFilters(this)" aria-expanded="false" aria-controls="jobs-filters-area">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                    </svg>
+                    <span>Filters</span>
+                    <svg class="filters-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 9l6 6 6-6"/>
+                    </svg>
+                </button>
                 <!-- Grid Size Adjuster -->
                 <div class="grid-size-control">
                     <button type="button" class="grid-size-btn" data-size="small" title="Small grid (6 columns)">
@@ -31,7 +41,7 @@
             </div>
         </div>
 
-        <div class="jobs-filters">
+        <div class="jobs-filters" id="jobs-filters-area">
             <!-- Search Bar -->
             <div class="search-input-wrapper">
                 <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -356,6 +366,21 @@
 
                 <!-- Card Actions (on hover) -->
                 <div class="job-card-actions">
+                    {# Mobile only (see jobs.css): ratings + fav/retry live in the
+                       action bar, anchored left, opposite the +/more buttons.
+                       Shares data-image-path with the thumbnail overlay so the
+                       document-level rating handler keeps both in sync. #}
+                    {% if job.result_paths %}
+                    <div class="job-actions-rating" role="group" aria-label="Image rating controls">
+                        <div class="rating-control" data-rating-type="image" data-image-path="{{ job.result_paths[0] }}" data-rating="{{ image_rating or 0 }}">
+                            {% for i in range(1, 6) %}
+                            <button type="button" class="rating-star{% if image_rating and image_rating >= i %} active{% endif %}" data-value="{{ i }}" title="Rate image {{ i }}/5">&#9733;</button>
+                            {% endfor %}
+                        </div>
+                        <button type="button" class="rating-flag{% if favorite %} active{% endif %}" data-flag="favorite" data-image-path="{{ job.result_paths[0] }}" title="Favorite">Fav</button>
+                        <button type="button" class="rating-flag{% if retry %} active{% endif %}" data-flag="retry" data-image-path="{{ job.result_paths[0] }}" title="Retry later">Retry</button>
+                    </div>
+                    {% endif %}
                     {% if job.original_prompt %}
                     <button class="action-btn use-prompt-action"
                             onclick="usePrompt(this.dataset.prompt); event.stopPropagation();"
@@ -818,6 +843,27 @@ function copyPromptFromDetail(element) {
         console.error('Failed to copy:', err);
     });
 }
+
+// Collapsible filters (mobile). State persists so it survives HTMX reloads
+// (and so the search box stays visible while the user is typing in it).
+const JOBS_FILTERS_KEY = 'jobs-filters-open';
+function toggleJobsFilters(btn) {
+    const header = btn.closest('.jobs-header');
+    if (!header) return;
+    const open = header.classList.toggle('filters-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    try { localStorage.setItem(JOBS_FILTERS_KEY, open ? '1' : '0'); } catch (e) {}
+}
+(function() {
+    try {
+        if (localStorage.getItem(JOBS_FILTERS_KEY) === '1') {
+            const header = document.querySelector('.jobs-header');
+            if (header) header.classList.add('filters-open');
+            const btn = document.querySelector('.filters-toggle-btn');
+            if (btn) btn.setAttribute('aria-expanded', 'true');
+        }
+    } catch (e) {}
+})();
 
 // Grid Size Management
 (function() {

@@ -40,6 +40,7 @@
     padding: var(--spacing-md) !important;
     overflow-y: auto;
     max-height: 100%;
+    overscroll-behavior: contain;
 }
 
 .glightbox-clean .gslide-inner-content {
@@ -69,6 +70,9 @@
     box-shadow: var(--shadow-lg);
     max-height: calc(100vh - 160px);
     overflow: auto;
+    /* Keep touch scrolling inside the card; don't let it pan/zoom the image. */
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     z-index: 3;
     opacity: 0;
     visibility: hidden;

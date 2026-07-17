@@ -14,6 +14,11 @@ from ..services.database import get_database, hash_prompt
 
 router = APIRouter(tags=["views"])
 templates = Jinja2Templates(directory="app/templates")
+# Cache-buster for static assets: changes on every process start (i.e. every
+# container restart / deploy), so browsers (esp. mobile Safari over Tailscale)
+# fetch fresh CSS instead of serving a stale cached copy. Append `?v={{ asset_v }}`
+# to static links in templates.
+templates.env.globals["asset_v"] = datetime.now().strftime("%Y%m%d%H%M%S")
 
 
 async def _db():

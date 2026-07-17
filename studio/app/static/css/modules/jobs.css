@@ -242,14 +242,9 @@
     border-color: var(--color-border-focus);
 }
 
-/* Status border indicator */
-.job-card-compact.status-completed { border-top: 3px solid var(--color-success); }
-.job-card-compact.status-processing { border-top: 3px solid var(--color-primary); }
-.job-card-compact.status-pending,
-.job-card-compact.status-queued,
-.job-card-compact.status-enhancing { border-top: 3px solid var(--color-warning); }
-.job-card-compact.status-failed { border-top: 3px solid var(--color-error); }
-.job-card-compact.status-cancelled { border-top: 3px solid #9ca3af; }
+/* Status is conveyed by the status badge + the colored dot on the thumbnail;
+   the colored top bar was redundant visual noise, so it's removed on all
+   platforms. */
 
 /* Job Thumbnail */
 .job-thumbnail {
@@ -433,6 +428,12 @@
     opacity: 0;
     transform: translateY(-4px);
     transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+/* Ratings relocated into the action bar are mobile-only; on desktop the
+   thumbnail hover overlay handles ratings, so keep this hidden. */
+.job-actions-rating {
+    display: none;
 }
 
 .job-card-compact:hover .job-card-actions {
@@ -804,7 +805,31 @@
         grid-column: 2;
         grid-row: 2;
         padding: 0 var(--spacing-sm) var(--spacing-sm);
+        align-items: center;
         justify-content: flex-end;
+    }
+
+    /* Move ratings + fav/retry off the thumbnail and into the action bar,
+       anchored left, with the +/more buttons kept together on the right. */
+    .job-thumbnail .rating-overlay {
+        display: none;
+    }
+
+    .job-actions-rating {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-xs);
+        margin-right: auto;
+    }
+
+    .job-actions-rating .rating-star {
+        font-size: 0.95rem;
+        padding: 0 1px;
+    }
+
+    .job-actions-rating .rating-flag {
+        font-size: 0.65rem;
+        padding: 3px 7px;
     }
 
     .job-details-expanded {
@@ -816,8 +841,38 @@
         justify-content: center;
     }
 
+    /* Keep numbered pages on mobile so users can jump pages, not just Prev/Next. */
     .jobs-footer .pagination-pages {
-        display: none;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 2px;
+    }
+
+    .jobs-footer .pagination-controls {
+        gap: 2px;
+    }
+
+    .jobs-footer .pagination-page {
+        min-width: 28px;
+        padding: 0 4px;
+    }
+
+    /* Chevron-only Prev/Next (drop the words) so the row stays on one line when
+       the ellipses appear. Slightly wider than the number buttons. */
+    .jobs-footer .pagination-btn {
+        font-size: 0;
+        gap: 0;
+        padding: 0;
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
+        justify-content: center;
+    }
+
+    .jobs-footer .pagination-btn svg {
+        width: 18px;
+        height: 18px;
     }
 
     .jobs-footer .per-page-selector {
@@ -1006,15 +1061,21 @@
         z-index: 10;
     }
 
+    /* Keep the title, job count and filter button on a single row. */
     .jobs-header-top {
-        flex-direction: column;
-        align-items: flex-start;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
         gap: var(--spacing-sm);
     }
 
+    .jobs-header-top h2 {
+        font-size: 1.25rem;
+    }
+
     .jobs-header-right {
-        width: 100%;
-        justify-content: space-between;
+        width: auto;
+        flex-shrink: 0;
     }
 
     .jobs-filters {
@@ -1033,24 +1094,33 @@
 
     .jobs-footer {
         flex-wrap: wrap;
-        gap: var(--spacing-sm);
-        padding: var(--spacing-md);
+        gap: var(--spacing-xs) var(--spacing-md);
+        padding: var(--spacing-sm) var(--spacing-md);
+        padding-bottom: calc(var(--spacing-sm) + env(safe-area-inset-bottom, 0px));
         position: sticky;
         bottom: 0;
         background: var(--color-bg-panel);
         border-top: 1px solid var(--color-border);
+        justify-content: center;
+    }
+
+    /* Compact the footer: pagination on row 1, then per-page + "showing X"
+       share row 2 (instead of three stacked full-width rows) so more job
+       cards stay visible. */
+    .jobs-footer .pagination-controls {
+        width: 100%;
+        justify-content: center;
     }
 
     .jobs-footer .pagination-info,
     .jobs-footer .per-page-selector {
-        width: 100%;
+        width: auto;
         justify-content: center;
         text-align: center;
     }
 
-    .jobs-footer .pagination-controls {
-        width: 100%;
-        justify-content: center;
+    .jobs-footer .pagination-info {
+        font-size: 0.75rem;
     }
 }
 
@@ -1060,22 +1130,16 @@
         justify-content: flex-end;
     }
 
-    /* Keep grid controls visible on mobile */
+    /* On mobile the dense grids (small/medium) are indistinguishable and hide
+       the card detail, so drop the density control entirely and always render a
+       single detailed column. */
     .grid-size-control {
-        display: flex;
+        display: none;
     }
 
-    /* Mobile grid sizes: small=3col, medium=2col, large=1col */
-    .jobs-grid.grid-small {
-        grid-template-columns: repeat(3, 1fr);
-        gap: var(--spacing-xs);
-    }
-
-    .jobs-grid.grid-medium {
-        grid-template-columns: repeat(2, 1fr);
-        gap: var(--spacing-sm);
-    }
-
+    .jobs-grid,
+    .jobs-grid.grid-small,
+    .jobs-grid.grid-medium,
     .jobs-grid.grid-large {
         grid-template-columns: 1fr;
         gap: var(--spacing-sm);
@@ -1131,20 +1195,17 @@
 }
 
 @media (max-width: 480px) {
-    .jobs-grid.grid-small {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .jobs-grid.grid-medium {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
+    /* Single detailed column on mobile regardless of saved density (see 640px). */
+    .jobs-grid.grid-small,
+    .jobs-grid.grid-medium,
     .jobs-grid.grid-large {
         grid-template-columns: 1fr;
     }
 
-    .jobs-footer .pagination-pages {
-        display: none;
+    .jobs-footer .pagination-page {
+        min-width: 30px;
+        height: 30px;
+        padding: 0 6px;
     }
 }
 
@@ -1369,4 +1430,48 @@
 /* Device badge positioning in header */
 .active-jobs-panel .job-item-header .device-badge {
     flex-shrink: 0;
+}
+
+/* ========================================
+   Collapsible filters (mobile)
+   ======================================== */
+.filters-toggle-btn {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    /* Icon-only filter button (the funnel is indication enough), so the title,
+       job count and filter fit on one row. */
+    .filters-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px;
+        background: var(--color-bg-input);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        color: var(--color-text);
+        cursor: pointer;
+    }
+
+    .filters-toggle-btn span,
+    .filters-toggle-btn .filters-chevron {
+        display: none;
+    }
+
+    /* Highlight the button while the filters are open (replaces the chevron). */
+    .jobs-header.filters-open .filters-toggle-btn {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: #fff;
+    }
+
+    /* Collapsed by default on mobile to hand vertical space back to the job list. */
+    .jobs-filters {
+        display: none;
+    }
+
+    .jobs-header.filters-open .jobs-filters {
+        display: flex;
+    }
 }
