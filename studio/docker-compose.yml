@@ -1,0 +1,26 @@
+services:
+  z-image-studio:
+    build: .
+    container_name: z-image-studio
+    ports:
+      - "8055:8055"
+    restart: unless-stopped
+    volumes:
+      # Where generated images are written. Point this at any folder on your host.
+      # The native engine (../engine) writes here too, so use the same path in ENGINE_OUTPUT_DIR.
+      - "${OUTPUT_DIR:-./outputs}:/outputs"
+      # Persistent job/gallery database (SQLite)
+      - ./data:/data
+      # Dev: live-sync app code without rebuilding the image
+      - ./app:/app/app
+      - ./prompts:/app/prompts
+    environment:
+      # Optional: cloud prompt-enhance provider. Leave unset to use local LM Studio (Qwen) only.
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      # Base URL of your LM Studio server (used for local prompt enhancement).
+      - LMSTUDIO_API_BASE=${LMSTUDIO_API_BASE:-http://host.docker.internal:1234}
+      # Base URL of the native MPS generation engine (see ../engine).
+      - LOCAL_GENERATOR_URL=${LOCAL_GENERATOR_URL:-http://host.docker.internal:8056}
+    extra_hosts:
+      # Lets the container reach services running natively on the host (the engine, LM Studio).
+      - "host.docker.internal:host-gateway"

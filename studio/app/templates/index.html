@@ -1,0 +1,1155 @@
+{% extends "base.html" %}
+
+{% block title %}Z-Image Studio{% endblock %}
+
+{% block content %}
+<!-- Mobile Tab Navigation (hidden on desktop) -->
+<div class="mobile-studio-tabs">
+    <button class="mobile-tab-btn active" data-tab="prompt" onclick="switchStudioTab('prompt')">Prompt</button>
+    <button class="mobile-tab-btn" data-tab="settings" onclick="switchStudioTab('settings')">Settings</button>
+    <button class="mobile-tab-btn" data-tab="results" onclick="switchStudioTab('results')">Results</button>
+</div>
+
+<div class="dashboard-columns">
+    <!-- LEFT COLUMN: Prompt & Enhancement -->
+    <div class="dashboard-column column-left" data-tab-content="prompt">
+        <form id="generate-form"
+              hx-post="/api/generate"
+              hx-target="#job-status-area"
+              hx-swap="afterbegin"
+              hx-indicator="#generate-indicator"
+              hx-include="[form='generate-form']"
+              enctype="multipart/form-data">
+
+            <!-- Prompt Section -->
+            <div class="panel-section">
+                <div class="section-header">
+                    <span class="section-label">Prompt</span>
+                    <span class="prompt-history-controls">
+                        <button type="button" id="undo-btn" class="history-btn" onclick="undoPrompt()" disabled title="Undo">&larr;</button>
+                        <span id="history-indicator" class="history-indicator" style="display: none;"></span>
+                        <button type="button" id="redo-btn" class="history-btn" onclick="redoPrompt()" disabled title="Redo">&rarr;</button>
+                    </span>
+                </div>
+                <div class="textarea-wrapper">
+                    <textarea
+                        id="prompt"
+                        name="prompt"
+                        class="form-textarea prompt-textarea"
+                        rows="5"
+                        placeholder="A majestic mountain landscape at sunset, with golden light casting long shadows across snow-capped peaks..."
+                        oninput="updateCharCount(this)"
+                    ></textarea>
+                    <div class="char-counter">
+                        <span id="char-count">0</span> characters
+                        <span class="char-hint">(optimal: 600-1600)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Negative Prompt (expanded by default, only for Z-Image Base) -->
+            <div class="panel-section collapsible-section" id="negative-prompt-section">
+                <button type="button" class="collapsible-header" onclick="toggleCollapsible(this)">
+                    <span>Negative Prompt</span>
+                    <span class="collapse-icon">-</span>
+                </button>
+                <div class="collapsible-body open negative-prompt-body">
+                    <textarea
+                        id="negative-prompt"
+                        name="negative_prompt"
+                        class="form-textarea"
+                        rows="2"
+                        placeholder="blurry, distorted, low quality, artifacts, watermark..."
+                    ></textarea>
+                </div>
+            </div>
+
+            <!-- Enhancement Section (Style + AI Assist toggle) -->
+            <div class="panel-section">
+                <div class="enhance-section">
+                    <div class="enhance-header">
+                        <span class="section-label">Enhance Prompt</span>
+                        <div class="enhance-toggle">
+                            <button type="button" class="toggle-btn active" data-mode="style" onclick="switchEnhanceMode('style', this)">Style</button>
+                            <button type="button" class="toggle-btn" data-mode="assist" onclick="switchEnhanceMode('assist', this)">AI Assist</button>
+                        </div>
+                    </div>
+
+                    <!-- Style Mode -->
+                    <div id="enhance-style" class="enhance-mode">
+                        <div class="enhance-row">
+                            <select id="llm-provider" class="form-select">
+                                <option value="qwen">Qwen (Local)</option>
+                                <option value="gemini">Gemini (Cloud)</option>
+                            </select>
+                            <select id="enhancement-mode" name="enhancement_mode" class="form-select">
+                                <option value="general">General</option>
+                                <option value="transform">Transform (Img2Img)</option>
+                                <option value="portrait">Portrait</option>
+                                <option value="landscape">Landscape</option>
+                                <option value="street">Street</option>
+                                <option value="studio">Studio/Fashion</option>
+                                <option value="illustration">Illustration</option>
+                                <option value="infographic">Infographic/Text</option>
+                            </select>
+                            <button type="button" id="enhance-btn" class="btn btn-secondary" onclick="handleEnhanceClick()">
+                                <span class="btn-text">Enhance</span>
+                                <span id="enhance-indicator" class="htmx-indicator">
+                                    <span class="spinner"></span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- AI Assist Mode -->
+                    <div id="enhance-assist" class="enhance-mode" style="display:none;">
+                        <div class="enhance-row">
+                            <select id="llm-provider-assist" class="form-select">
+                                <option value="qwen">Qwen (Local)</option>
+                                <option value="gemini">Gemini (Cloud)</option>
+                            </select>
+                        </div>
+                        <textarea
+                            id="modify-instruction"
+                            class="form-textarea modify-textarea"
+                            rows="2"
+                            placeholder="e.g. Change the gender, Make it nighttime, Change sport to basketball..."
+                        ></textarea>
+                        <button type="button" id="modify-btn" class="btn btn-secondary" onclick="handleModifyClick()">
+                            <span class="btn-text">Modify Prompt</span>
+                            <span id="modify-indicator" class="htmx-indicator">
+                                <span class="spinner"></span>
+                            </span>
+                        </button>
+                    </div>
+
+                    <div id="enhanced-prompt-area" class="enhanced-prompt-area"></div>
+                </div>
+            </div>
+
+            <!-- Image Input Section (expanded by default) -->
+            <div class="panel-section collapsible-section">
+                <button type="button" class="collapsible-header" onclick="toggleCollapsible(this)">
+                    <span>Image Input</span>
+                    <span class="collapse-icon">-</span>
+                </button>
+                <div class="collapsible-body open">
+                    <div id="upload-area" class="upload-area" onclick="document.getElementById('source-image').click()" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)">
+                        <div id="upload-placeholder">
+                            <div class="upload-icon">
+                                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="17 8 12 3 7 8"/>
+                                    <line x1="12" y1="3" x2="12" y2="15"/>
+                                </svg>
+                            </div>
+                            <p class="upload-text">Click or drag image here</p>
+                            <p class="upload-hint">PNG, JPG, or WebP (max 20MB)</p>
+                        </div>
+                        <div id="upload-preview" class="upload-preview" style="display: none;">
+                            <img id="preview-image" src="" alt="Source image">
+                            <button type="button" class="upload-remove" onclick="removeImage(event)">&times;</button>
+                        </div>
+                    </div>
+                    <input type="file" id="source-image" name="image" accept="image/png,image/jpeg,image/webp" style="display: none;" onchange="handleImageSelect(this)">
+
+                    <!-- Mode Selector (shown when image uploaded) -->
+                    <div id="image-mode-container" style="display: none;">
+                        <div class="mode-tabs">
+                            <button type="button" class="mode-tab active" data-mode="transform" onclick="switchImageMode('transform')">Transform</button>
+                        </div>
+
+                        <!-- Transform controls -->
+                        <div id="transform-controls" class="strength-slider-container">
+                            <div class="strength-slider-header">
+                                <span class="strength-slider-label">Transformation Strength</span>
+                                <span class="strength-slider-value" id="strength-value">0.75</span>
+                            </div>
+                            <input type="range" id="img2img-strength" name="strength" class="strength-slider" min="0.10" max="0.95" step="0.05" value="0.75" oninput="updateStrengthValue(this.value)">
+                            <p class="strength-hint">Lower = subtle changes, Higher = creative transformation</p>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="current-image-mode" value="transform">
+                </div>
+            </div>
+
+            <!-- Hidden inputs -->
+            <input type="hidden" id="strength" name="strength" value="0.8">
+            <input type="hidden" id="target-device" name="target_device" value="local">
+        </form>
+    </div>
+
+    <!-- CENTER COLUMN: Settings & Generation -->
+    <div class="dashboard-column column-center" data-tab-content="settings">
+        <!-- Model Selector -->
+        <div class="panel-section">
+            <div class="section-header">
+                <span class="section-label">Model</span>
+            </div>
+            <div class="model-selector">
+                <select id="model-select" name="model" form="generate-form" class="form-select model-select-full" onchange="onModelChange(this.value)">
+                    <option value="zimage-base">Z-Image Base</option>
+                    <option value="z-image-turbo" selected>Z-Image Turbo</option>
+                </select>
+                <p class="model-hint">All models run locally on external volume</p>
+            </div>
+        </div>
+
+        <!-- Generation Settings -->
+        <div class="panel-section">
+            <div class="section-header">
+                <span class="section-label">Generation</span>
+            </div>
+
+            <div class="setting-row" id="steps-setting-row">
+                <div class="strength-slider-header">
+                    <span class="strength-slider-label">Inference Steps</span>
+                    <span class="strength-slider-value" id="steps-value">28</span>
+                </div>
+                <input type="range" id="zimage-steps" name="steps" form="generate-form" class="strength-slider" min="20" max="50" step="2" value="28" oninput="document.getElementById('steps-value').textContent=this.value">
+                <p class="strength-hint" id="steps-hint">28 = faster, 50 = higher quality</p>
+            </div>
+
+            <div class="setting-row" id="guidance-setting-row">
+                <div class="strength-slider-header">
+                    <span class="strength-slider-label">Guidance Scale (CFG)</span>
+                    <span class="strength-slider-value" id="cfg-value">4.0</span>
+                </div>
+                <input type="range" id="zimage-guidance" name="guidance_scale" form="generate-form" class="strength-slider" min="0" max="7.0" step="0.5" value="4.0" oninput="document.getElementById('cfg-value').textContent=this.value">
+                <p class="strength-hint" id="guidance-hint">0 = no guidance, 3-5 recommended. Higher = stronger prompt adherence</p>
+            </div>
+
+            <div class="setting-row">
+                <div class="strength-slider-header">
+                    <span class="strength-slider-label">Batch Size</span>
+                    <input type="number" id="batch-count-input" class="batch-count-input" min="1" max="16" value="1" oninput="syncBatchSlider(this.value)">
+                </div>
+                <input type="range" id="batch-size-slider" name="num_outputs" form="generate-form" class="strength-slider" min="1" max="16" step="1" value="1" oninput="syncBatchInput(this.value)">
+                <p class="strength-hint">1-4 for quick tests, 8-16 for batch generation</p>
+            </div>
+        </div>
+
+        <!-- Output Size -->
+        <div class="panel-section">
+            <div class="section-header">
+                <span class="section-label">Size</span>
+                <span class="selected-count" id="selected-sizes-count">1 size selected</span>
+            </div>
+
+            <!-- Large 2K Sizes (collapsed by default, shown for Z-Image Base) -->
+            <div id="large-sizes-section" class="size-tier-section" style="display: none;">
+                <button type="button" class="size-tier-header" onclick="toggleSizeTier(this)">
+                    <span class="size-tier-label">2K Ultra</span>
+                    <span class="size-tier-badge">2048px</span>
+                    <span class="collapse-icon">+</span>
+                </button>
+                <div class="size-tier-body">
+                    <div class="size-visual-grid">
+                        <label class="size-visual-card" data-ratio="1:1_2k">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="1:1_2k">
+                            <div class="size-preview-box square"></div>
+                            <span class="size-visual-label">1:1</span>
+                            <span class="size-dimensions">2048×2048</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="16:9_2k">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="16:9_2k">
+                            <div class="size-preview-box landscape"></div>
+                            <span class="size-visual-label">16:9</span>
+                            <span class="size-dimensions">2048×1152</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="9:16_2k">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="9:16_2k">
+                            <div class="size-preview-box portrait"></div>
+                            <span class="size-visual-label">9:16</span>
+                            <span class="size-dimensions">1152×2048</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="4:3_2k">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="4:3_2k">
+                            <div class="size-preview-box landscape-4-3"></div>
+                            <span class="size-visual-label">4:3</span>
+                            <span class="size-dimensions">2048×1536</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="3:4_2k">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="3:4_2k">
+                            <div class="size-preview-box portrait-3-4"></div>
+                            <span class="size-visual-label">3:4</span>
+                            <span class="size-dimensions">1536×2048</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="2:1_2k">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="2:1_2k">
+                            <div class="size-preview-box panoramic"></div>
+                            <span class="size-visual-label">2:1</span>
+                            <span class="size-dimensions">2048×1024</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Large Sizes (1536px) - NEW tier -->
+            <div class="size-tier-section">
+                <button type="button" class="size-tier-header" onclick="toggleSizeTier(this)">
+                    <span class="size-tier-label">Large</span>
+                    <span class="size-tier-badge">1536px</span>
+                    <span class="collapse-icon">+</span>
+                </button>
+                <div class="size-tier-body">
+                    <div class="size-visual-grid">
+                        <label class="size-visual-card" data-ratio="1:1_lg">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="1:1_lg">
+                            <div class="size-preview-box square"></div>
+                            <span class="size-visual-label">1:1</span>
+                            <span class="size-dimensions">1536×1536</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="16:9_lg">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="16:9_lg">
+                            <div class="size-preview-box landscape"></div>
+                            <span class="size-visual-label">16:9</span>
+                            <span class="size-dimensions">1536×864</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="9:16_lg">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="9:16_lg">
+                            <div class="size-preview-box portrait"></div>
+                            <span class="size-visual-label">9:16</span>
+                            <span class="size-dimensions">864×1536</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="4:3_lg">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="4:3_lg">
+                            <div class="size-preview-box landscape-4-3"></div>
+                            <span class="size-visual-label">4:3</span>
+                            <span class="size-dimensions">1536×1152</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="3:4_lg">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="3:4_lg">
+                            <div class="size-preview-box portrait-3-4"></div>
+                            <span class="size-visual-label">3:4</span>
+                            <span class="size-dimensions">1152×1536</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="2:1_lg">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="2:1_lg">
+                            <div class="size-preview-box panoramic"></div>
+                            <span class="size-visual-label">2:1</span>
+                            <span class="size-dimensions">1536×768</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Medium Sizes (1280px) - was Large, Default expanded -->
+            <div class="size-tier-section">
+                <button type="button" class="size-tier-header" onclick="toggleSizeTier(this)">
+                    <span class="size-tier-label">Medium</span>
+                    <span class="size-tier-badge">1280px</span>
+                    <span class="collapse-icon">-</span>
+                </button>
+                <div class="size-tier-body open">
+                    <div class="size-visual-grid" id="size-grid">
+                        <label class="size-visual-card selected" data-ratio="1:1_md">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="1:1_md" checked>
+                            <div class="size-preview-box square"></div>
+                            <span class="size-visual-label">1:1</span>
+                            <span class="size-dimensions">1280×1280</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="16:9_md">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="16:9_md">
+                            <div class="size-preview-box landscape"></div>
+                            <span class="size-visual-label">16:9</span>
+                            <span class="size-dimensions">1280×720</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="9:16_md">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="9:16_md">
+                            <div class="size-preview-box portrait"></div>
+                            <span class="size-visual-label">9:16</span>
+                            <span class="size-dimensions">720×1280</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="4:3_md">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="4:3_md">
+                            <div class="size-preview-box landscape-4-3"></div>
+                            <span class="size-visual-label">4:3</span>
+                            <span class="size-dimensions">1280×960</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="3:4_md">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="3:4_md">
+                            <div class="size-preview-box portrait-3-4"></div>
+                            <span class="size-visual-label">3:4</span>
+                            <span class="size-dimensions">960×1280</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="2:1_md">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="2:1_md">
+                            <div class="size-preview-box panoramic"></div>
+                            <span class="size-visual-label">2:1</span>
+                            <span class="size-dimensions">1280×640</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Small Sizes (1024px) - was Medium -->
+            <div class="size-tier-section">
+                <button type="button" class="size-tier-header" onclick="toggleSizeTier(this)">
+                    <span class="size-tier-label">Small</span>
+                    <span class="size-tier-badge">1024px</span>
+                    <span class="collapse-icon">+</span>
+                </button>
+                <div class="size-tier-body">
+                    <div class="size-visual-grid">
+                        <label class="size-visual-card" data-ratio="1:1_sm">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="1:1_sm">
+                            <div class="size-preview-box square"></div>
+                            <span class="size-visual-label">1:1</span>
+                            <span class="size-dimensions">1024×1024</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="16:9_sm">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="16:9_sm">
+                            <div class="size-preview-box landscape"></div>
+                            <span class="size-visual-label">16:9</span>
+                            <span class="size-dimensions">1024×576</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="9:16_sm">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="9:16_sm">
+                            <div class="size-preview-box portrait"></div>
+                            <span class="size-visual-label">9:16</span>
+                            <span class="size-dimensions">576×1024</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="4:3_sm">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="4:3_sm">
+                            <div class="size-preview-box landscape-4-3"></div>
+                            <span class="size-visual-label">4:3</span>
+                            <span class="size-dimensions">1024×768</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="3:4_sm">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="3:4_sm">
+                            <div class="size-preview-box portrait-3-4"></div>
+                            <span class="size-visual-label">3:4</span>
+                            <span class="size-dimensions">768×1024</span>
+                        </label>
+                        <label class="size-visual-card" data-ratio="2:1_sm">
+                            <input type="checkbox" name="aspect_ratios[]" form="generate-form" value="2:1_sm">
+                            <div class="size-preview-box panoramic"></div>
+                            <span class="size-visual-label">2:1</span>
+                            <span class="size-dimensions">1024×512</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Advanced Settings (collapsible) -->
+        <div class="panel-section collapsible-section">
+            <button type="button" class="collapsible-header" onclick="toggleCollapsible(this)">
+                <span>Advanced</span>
+                <span class="collapse-icon">+</span>
+            </button>
+            <div class="collapsible-body">
+                <div class="advanced-row">
+                    <label class="form-label-sm">Seed</label>
+                    <div class="input-with-button">
+                        <input type="number" id="seed" name="seed" form="generate-form" class="form-input" placeholder="Random" min="0">
+                        <button type="button" class="btn-icon" onclick="randomSeed()" title="Generate random seed">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="advanced-row">
+                    <label class="form-label-sm">Filename Prefix</label>
+                    <input type="text" id="filename" name="filename" form="generate-form" class="form-input" placeholder="z-image">
+                </div>
+            </div>
+        </div>
+
+        <!-- Generate Button -->
+        <div class="generate-section">
+            <button type="submit" id="generate-btn" class="btn btn-primary btn-generate" form="generate-form">
+                <span class="btn-spinner" id="generate-btn-spinner" style="display: none;">
+                    <span class="spinner"></span>
+                </span>
+                <span class="btn-text" id="generate-btn-text">Generate</span>
+                <span id="generate-indicator" class="htmx-indicator">
+                    <span class="spinner"></span>
+                </span>
+            </button>
+        </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Active Jobs & Results -->
+    <div class="dashboard-column column-right" data-tab-content="results">
+        <!-- Active Jobs Panel -->
+        <div class="panel-section active-jobs-section">
+            <div class="section-header">
+                <span class="section-label">Active Jobs</span>
+                <span class="job-count" id="active-job-count">{{ active_jobs|length if active_jobs else 0 }}</span>
+            </div>
+            <div class="active-jobs-panel" id="active-jobs"
+                 hx-get="/api/jobs/active"
+                 hx-trigger="every 2s"
+                 hx-swap="innerHTML">
+                {% include 'partials/active_jobs_panel.html' %}
+            </div>
+        </div>
+
+        <!-- Results Preview -->
+        <div class="panel-section results-section">
+            <div class="section-header">
+                <span class="section-label">Results</span>
+            </div>
+            <div id="job-status-area" class="results-preview">
+                <div class="empty-state">
+                    <div class="empty-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <rect x="3" y="3" width="18" height="18" rx="2"/>
+                            <circle cx="8.5" cy="8.5" r="1.5"/>
+                            <path d="M21 15l-5-5L5 21"/>
+                        </svg>
+                    </div>
+                    <p>No active generation</p>
+                    <p class="empty-hint">Submit a prompt to start generating</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // ── Collapsible Sections ───────────────────────────────────────
+    function toggleCollapsible(header) {
+        const body = header.nextElementSibling;
+        const icon = header.querySelector('.collapse-icon');
+        const isOpen = body.classList.contains('open');
+        body.classList.toggle('open');
+        icon.textContent = isOpen ? '+' : '-';
+    }
+
+    // ── Enhancement Mode Toggle ────────────────────────────────────
+    function switchEnhanceMode(mode, btn) {
+        document.querySelectorAll('.enhance-toggle .toggle-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('enhance-style').style.display = mode === 'style' ? 'block' : 'none';
+        document.getElementById('enhance-assist').style.display = mode === 'assist' ? 'block' : 'none';
+    }
+
+    // ── Size Visual Grid Selection (Multi-select with checkboxes) ──
+    document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('.size-visual-card input[type="checkbox"]').forEach(function(checkbox) {
+            checkbox.addEventListener('change', function() {
+                const card = this.closest('.size-visual-card');
+                card.classList.toggle('selected', this.checked);
+                updateSelectedSizesCount();
+            });
+        });
+    });
+
+    function updateSelectedSizesCount() {
+        const count = document.querySelectorAll('.size-visual-card input[type="checkbox"]:checked').length;
+        const countEl = document.getElementById('selected-sizes-count');
+        if (countEl) {
+            countEl.textContent = count + ' size' + (count !== 1 ? 's' : '') + ' selected';
+            countEl.style.display = count > 0 ? 'inline' : 'none';
+        }
+    }
+
+    // Inject text into prompt
+    function injectPrompt(text) {
+        const textarea = document.getElementById('prompt');
+        const currentValue = textarea.value.trim();
+
+        if (currentValue) {
+            textarea.value = currentValue + ', ' + text;
+        } else {
+            textarea.value = text;
+        }
+
+        updateCharCount(textarea);
+        textarea.focus();
+    }
+
+    // Character counter
+    function updateCharCount(textarea) {
+        const count = textarea.value.length;
+        const countEl = document.getElementById('char-count');
+        countEl.textContent = count;
+
+        if (count >= 600 && count <= 1600) {
+            countEl.classList.add('optimal');
+            countEl.classList.remove('warning', 'error');
+        } else if (count > 1600) {
+            countEl.classList.add('warning');
+            countEl.classList.remove('optimal', 'error');
+        } else if (count > 0 && count < 100) {
+            countEl.classList.add('error');
+            countEl.classList.remove('optimal', 'warning');
+        } else {
+            countEl.classList.remove('optimal', 'warning', 'error');
+        }
+    }
+
+    // Random seed generator
+    function randomSeed() {
+        document.getElementById('seed').value = Math.floor(Math.random() * 2147483647);
+    }
+
+    // Batch size sync functions
+    function syncBatchSlider(value) {
+        const val = Math.max(1, Math.min(16, parseInt(value) || 1));
+        document.getElementById('batch-size-slider').value = val;
+        document.getElementById('batch-count-input').value = val;
+    }
+
+    function syncBatchInput(value) {
+        const val = Math.max(1, Math.min(16, parseInt(value) || 1));
+        document.getElementById('batch-count-input').value = val;
+    }
+
+    // ── Size Tier Toggle ───────────────────────────────────────────
+    function toggleSizeTier(header) {
+        const body = header.nextElementSibling;
+        const icon = header.querySelector('.collapse-icon');
+        const isOpen = body.classList.contains('open');
+        body.classList.toggle('open');
+        icon.textContent = isOpen ? '+' : '-';
+    }
+
+    // ── Model Change Handler ───────────────────────────────────────
+    function onModelChange(modelValue) {
+        const largeSizesSection = document.getElementById('large-sizes-section');
+        const supportsLargeSizes = modelValue === 'zimage-base';
+
+        // UI elements for model-specific settings
+        const stepsRow = document.getElementById('steps-setting-row');
+        const stepsSlider = document.getElementById('zimage-steps');
+        const stepsValue = document.getElementById('steps-value');
+        const stepsHint = document.getElementById('steps-hint');
+        const guidanceRow = document.getElementById('guidance-setting-row');
+        const guidanceSlider = document.getElementById('zimage-guidance');
+        const guidanceValue = document.getElementById('cfg-value');
+        const guidanceHint = document.getElementById('guidance-hint');
+        const negativePromptSection = document.getElementById('negative-prompt-section');
+
+        // Model-specific settings
+        // Z-Image Base: steps 10-50 (default 28), guidance 1-10 (default 4.0), negative prompt supported
+        // Z-Image Turbo: steps fixed 9 (hide), guidance 0-7 (default 3.5), no negative prompt
+
+        if (modelValue === 'zimage-base') {
+            // Z-Image Base settings
+            if (stepsRow) stepsRow.style.display = 'block';
+            if (stepsSlider) {
+                stepsSlider.min = '10';
+                stepsSlider.max = '50';
+                stepsSlider.step = '2';
+                stepsSlider.value = '28';
+            }
+            if (stepsValue) stepsValue.textContent = '28';
+            if (stepsHint) stepsHint.textContent = '28 = faster, 50 = higher quality';
+
+            if (guidanceRow) guidanceRow.style.display = 'block';
+            if (guidanceSlider) {
+                guidanceSlider.min = '1';
+                guidanceSlider.max = '10';
+                guidanceSlider.step = '0.5';
+                guidanceSlider.value = '4.0';
+            }
+            if (guidanceValue) guidanceValue.textContent = '4.0';
+            if (guidanceHint) guidanceHint.textContent = '3-5 recommended. Higher = stronger prompt adherence';
+
+            if (negativePromptSection) negativePromptSection.style.display = 'block';
+
+        } else if (modelValue === 'z-image-turbo') {
+            // Z-Image Turbo settings (fast, 9 steps fixed)
+            if (stepsRow) stepsRow.style.display = 'none';  // Steps are fixed at 9
+
+            if (guidanceRow) guidanceRow.style.display = 'block';
+            if (guidanceSlider) {
+                guidanceSlider.min = '0';
+                guidanceSlider.max = '7';
+                guidanceSlider.step = '0.5';
+                guidanceSlider.value = '3.5';
+            }
+            if (guidanceValue) guidanceValue.textContent = '3.5';
+            if (guidanceHint) guidanceHint.textContent = '0 = fast/creative, 3-5 for img2img. Fixed 9 steps.';
+
+            if (negativePromptSection) negativePromptSection.style.display = 'none';
+        }
+
+        // Handle 2K size visibility
+        if (supportsLargeSizes) {
+            largeSizesSection.style.display = 'block';
+        } else {
+            largeSizesSection.style.display = 'none';
+            // Uncheck any 2K sizes that were selected
+            document.querySelectorAll('input[name="aspect_ratios[]"]:checked').forEach(function(checkbox) {
+                if (checkbox.value.includes('_2k')) {
+                    checkbox.checked = false;
+                    checkbox.closest('.size-visual-card').classList.remove('selected');
+                }
+            });
+            updateSelectedSizesCount();
+        }
+    }
+
+    // ── Target device is always local ──────────────────────────────
+    function syncTargetDevice() {
+        const targetDeviceField = document.getElementById('target-device');
+        if (targetDeviceField) targetDeviceField.value = 'local';
+    }
+
+    // Prompt history for undo/redo
+    let promptHistory = [];
+    let historyIndex = -1;
+
+    function pushPromptHistory(text) {
+        if (historyIndex < promptHistory.length - 1) {
+            promptHistory = promptHistory.slice(0, historyIndex + 1);
+        }
+        promptHistory.push(text);
+        historyIndex = promptHistory.length - 1;
+        updateHistoryButtons();
+    }
+
+    function undoPrompt() {
+        if (historyIndex > 0) {
+            historyIndex--;
+            const textarea = document.getElementById('prompt');
+            textarea.value = promptHistory[historyIndex];
+            updateCharCount(textarea);
+            updateHistoryButtons();
+        }
+    }
+
+    function redoPrompt() {
+        if (historyIndex < promptHistory.length - 1) {
+            historyIndex++;
+            const textarea = document.getElementById('prompt');
+            textarea.value = promptHistory[historyIndex];
+            updateCharCount(textarea);
+            updateHistoryButtons();
+        }
+    }
+
+    function updateHistoryButtons() {
+        const undoBtn = document.getElementById('undo-btn');
+        const redoBtn = document.getElementById('redo-btn');
+        const indicator = document.getElementById('history-indicator');
+        if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+        if (redoBtn) redoBtn.disabled = historyIndex >= promptHistory.length - 1;
+        if (indicator && promptHistory.length > 1) {
+            indicator.textContent = `${historyIndex + 1}/${promptHistory.length}`;
+            indicator.style.display = 'inline';
+        } else if (indicator) {
+            indicator.style.display = 'none';
+        }
+    }
+
+    // Copy enhanced prompt to main textarea
+    function useEnhancedPrompt(text) {
+        const textarea = document.getElementById('prompt');
+        if (textarea.value.trim()) {
+            pushPromptHistory(textarea.value);
+        }
+        textarea.value = text;
+        pushPromptHistory(text);
+        updateCharCount(textarea);
+        textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        textarea.focus();
+    }
+
+    // Show LLM progress indicator
+    let llmStartTime = null;
+    let llmProgressInterval = null;
+
+    function showLLMProgress() {
+        const providerSelect = document.getElementById('llm-provider') || document.getElementById('llm-provider-assist');
+        const provider = providerSelect ? providerSelect.value : 'qwen';
+        const providerName = provider === 'qwen' ? 'Qwen (LMStudio)' : 'Gemini';
+        const area = document.getElementById('enhanced-prompt-area');
+
+        llmStartTime = Date.now();
+
+        area.innerHTML = `
+            <div class="llm-progress">
+                <div class="progress-header">
+                    <span class="spinner"></span>
+                    <span class="progress-stage">Connecting to ${providerName}</span>
+                </div>
+                <div class="progress-details" id="llm-elapsed">
+                    Elapsed: 0s
+                </div>
+            </div>
+        `;
+
+        llmProgressInterval = setInterval(updateLLMProgress, 1000);
+    }
+
+    function updateLLMProgress() {
+        if (!llmStartTime) return;
+
+        const elapsed = Math.floor((Date.now() - llmStartTime) / 1000);
+        const elapsedEl = document.getElementById('llm-elapsed');
+
+        if (elapsedEl) {
+            elapsedEl.textContent = `Elapsed: ${elapsed}s`;
+        }
+    }
+
+    function clearLLMProgress() {
+        if (llmProgressInterval) {
+            clearInterval(llmProgressInterval);
+            llmProgressInterval = null;
+        }
+        llmStartTime = null;
+    }
+
+    // Image upload handling
+    let uploadedImageFile = null;
+
+    async function compressImage(file, maxDim = 2000, quality = 0.85) {
+        return new Promise((resolve) => {
+            const img = new window.Image();
+            const url = URL.createObjectURL(file);
+            img.onload = () => {
+                URL.revokeObjectURL(url);
+                let w = img.width, h = img.height;
+                if (w <= maxDim && h <= maxDim && file.size < 5 * 1024 * 1024) {
+                    resolve(file);
+                    return;
+                }
+                const scale = Math.min(maxDim / w, maxDim / h, 1);
+                w = Math.round(w * scale);
+                h = Math.round(h * scale);
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                canvas.toBlob((blob) => {
+                    const compressed = new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' });
+                    resolve(compressed);
+                }, 'image/jpeg', quality);
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+            img.src = url;
+        });
+    }
+
+    async function handleImageSelect(input) {
+        if (input.files && input.files[0]) {
+            const compressed = await compressImage(input.files[0]);
+            uploadedImageFile = compressed;
+            const dt = new DataTransfer();
+            dt.items.add(compressed);
+            input.files = dt.files;
+            showImagePreview(compressed);
+        }
+    }
+
+    function handleDragOver(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        document.getElementById('upload-area').classList.add('dragover');
+    }
+
+    function handleDragLeave(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        document.getElementById('upload-area').classList.remove('dragover');
+    }
+
+    async function handleDrop(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        document.getElementById('upload-area').classList.remove('dragover');
+
+        const files = event.dataTransfer.files;
+        if (files && files[0]) {
+            const file = files[0];
+            if (file.type.startsWith('image/')) {
+                const compressed = await compressImage(file);
+                uploadedImageFile = compressed;
+                const dt = new DataTransfer();
+                dt.items.add(compressed);
+                document.getElementById('source-image').files = dt.files;
+                showImagePreview(compressed);
+            }
+        }
+    }
+
+    function showImagePreview(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('preview-image').src = e.target.result;
+            document.getElementById('upload-placeholder').style.display = 'none';
+            document.getElementById('upload-preview').style.display = 'block';
+            document.getElementById('upload-area').classList.add('has-image');
+            document.getElementById('image-mode-container').style.display = 'block';
+            switchImageMode('transform');
+            updateGenerateButton();
+            document.getElementById('enhancement-mode').value = 'transform';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function removeImage(event) {
+        event.stopPropagation();
+        document.getElementById('source-image').value = '';
+        uploadedImageFile = null;
+        document.getElementById('preview-image').src = '';
+        document.getElementById('upload-placeholder').style.display = 'block';
+        document.getElementById('upload-preview').style.display = 'none';
+        document.getElementById('upload-area').classList.remove('has-image');
+        document.getElementById('image-mode-container').style.display = 'none';
+        document.getElementById('current-image-mode').value = 'transform';
+        document.getElementById('enhancement-mode').value = 'general';
+        updateGenerateButton();
+    }
+
+    function updateStrengthValue(value) {
+        document.getElementById('strength-value').textContent = value;
+    }
+
+    // ── Enhance button handler ──
+    async function handleEnhanceClick() {
+        showLLMProgress();
+        const mode = document.getElementById('enhancement-mode').value;
+        const hasImage = !!uploadedImageFile;
+
+        const formData = new FormData();
+        formData.append('prompt', document.getElementById('prompt').value);
+        formData.append('llm_provider', document.getElementById('llm-provider').value);
+        formData.append('enhancement_mode', mode);
+
+        if (mode === 'transform' && hasImage) {
+            formData.append('image', uploadedImageFile);
+        }
+
+        try {
+            const resp = await fetch('/api/enhance-prompt', { method: 'POST', body: formData });
+            const html = await resp.text();
+            document.getElementById('enhanced-prompt-area').innerHTML = html;
+        } catch (err) {
+            document.getElementById('enhanced-prompt-area').innerHTML =
+                '<div class="error-message">Enhancement failed: ' + err.message + '</div>';
+        } finally {
+            clearLLMProgress();
+        }
+    }
+
+    // ── Modify prompt handler ──
+    async function handleModifyClick() {
+        const instruction = document.getElementById('modify-instruction').value.trim();
+        const prompt = document.getElementById('prompt').value.trim();
+        if (!instruction) {
+            document.getElementById('enhanced-prompt-area').innerHTML =
+                '<div class="error-message">Enter a modification instruction first.</div>';
+            return;
+        }
+        if (!prompt) {
+            document.getElementById('enhanced-prompt-area').innerHTML =
+                '<div class="error-message">Enter a prompt to modify first.</div>';
+            return;
+        }
+        showLLMProgress();
+        const formData = new FormData();
+        formData.append('prompt', prompt);
+        formData.append('instruction', instruction);
+        formData.append('llm_provider', document.getElementById('llm-provider-assist').value);
+        try {
+            const resp = await fetch('/api/modify-prompt', { method: 'POST', body: formData });
+            const html = await resp.text();
+            document.getElementById('enhanced-prompt-area').innerHTML = html;
+        } catch (err) {
+            document.getElementById('enhanced-prompt-area').innerHTML =
+                '<div class="error-message">Modification failed: ' + err.message + '</div>';
+        } finally {
+            clearLLMProgress();
+        }
+    }
+
+    // ── Image mode switching ──
+    let currentImageMode = 'transform';
+
+    function switchImageMode(mode) {
+        currentImageMode = mode;
+        document.getElementById('current-image-mode').value = mode;
+        document.querySelectorAll('.mode-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.mode === mode);
+        });
+        document.getElementById('transform-controls').style.display = mode === 'transform' ? 'block' : 'none';
+        updateGenerateButton();
+    }
+
+    function updateGenerateButton() {
+        const btnText = document.getElementById('generate-btn-text');
+        const form = document.getElementById('generate-form');
+
+        if (uploadedImageFile) {
+            btnText.textContent = 'Transform';
+            form.setAttribute('hx-post', '/api/generate-img2img');
+            form.setAttribute('hx-encoding', 'multipart/form-data');
+            form.onsubmit = null;
+        } else {
+            btnText.textContent = 'Generate';
+            form.setAttribute('hx-post', '/api/generate');
+            form.setAttribute('hx-encoding', 'multipart/form-data');
+            form.onsubmit = null;
+        }
+        htmx.process(form);
+    }
+
+    // ── Mobile Studio Tab Switching ───────────────────────────────
+    function switchStudioTab(tabName) {
+        // Update tab buttons
+        document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.tab === tabName);
+        });
+
+        // Show/hide columns - remove all classes first, then add active to selected
+        document.querySelectorAll('.dashboard-column[data-tab-content]').forEach(col => {
+            col.classList.remove('mobile-tab-active', 'mobile-tab-hidden');
+            if (col.dataset.tabContent === tabName) {
+                col.classList.add('mobile-tab-active');
+            } else {
+                col.classList.add('mobile-tab-hidden');
+            }
+        });
+
+        // Scroll to top when switching tabs
+        window.scrollTo(0, 0);
+    }
+
+    // Check if we're on mobile
+    function isMobile() {
+        return window.innerWidth <= 768;
+    }
+
+    // Make function globally available
+    window.switchStudioTab = switchStudioTab;
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        updateGenerateButton();
+        const textarea = document.getElementById('prompt');
+        if (textarea && textarea.value) {
+            updateCharCount(textarea);
+        }
+
+        // Initialize model-dependent UI (show 2K sizes for Z-Image Base)
+        const modelSelect = document.getElementById('model-select');
+        if (modelSelect) {
+            onModelChange(modelSelect.value);
+        }
+
+        // Initialize selected sizes count
+        updateSelectedSizesCount();
+
+        // Initialize target_device on page load (always local)
+        syncTargetDevice();
+
+        // Check for prompt in URL (from gallery/jobs redirect)
+        const urlParams = new URLSearchParams(window.location.search);
+        const promptParam = urlParams.get('prompt');
+        if (promptParam && textarea) {
+            textarea.value = promptParam;
+            updateCharCount(textarea);
+            // Clean URL
+            window.history.replaceState({}, document.title, '/');
+        }
+
+        // Initialize mobile tabs - show prompt tab by default
+        if (isMobile()) {
+            switchStudioTab('prompt');
+        }
+
+        // Re-initialize on resize (in case user rotates device)
+        window.addEventListener('resize', function() {
+            if (isMobile()) {
+                // Ensure one tab is active
+                const activeTab = document.querySelector('.mobile-tab-btn.active');
+                if (activeTab) {
+                    switchStudioTab(activeTab.dataset.tab);
+                } else {
+                    switchStudioTab('prompt');
+                }
+            } else {
+                // On desktop, remove mobile classes so all columns show
+                document.querySelectorAll('.dashboard-column[data-tab-content]').forEach(col => {
+                    col.classList.remove('mobile-tab-active', 'mobile-tab-hidden');
+                });
+            }
+        });
+    });
+
+    // HTMX event handlers
+    // Sync target_device field before every form submission and show loading state
+    document.body.addEventListener('htmx:beforeRequest', function(evt) {
+        if (evt.detail.elt && evt.detail.elt.id === 'generate-form') {
+            syncTargetDevice();
+            // Show loading state on generate button
+            setGenerateButtonLoading(true);
+        }
+    });
+
+    // Reset button state when request completes (success or error)
+    document.body.addEventListener('htmx:afterRequest', function(evt) {
+        if (evt.detail.elt && evt.detail.elt.id === 'generate-form') {
+            setGenerateButtonLoading(false);
+            // On mobile, automatically switch to Results tab after generating
+            if (isMobile()) {
+                switchStudioTab('results');
+            }
+        }
+    });
+
+    // Helper function to set generate button loading state
+    function setGenerateButtonLoading(isLoading) {
+        const btn = document.getElementById('generate-btn');
+        const btnText = document.getElementById('generate-btn-text');
+        const btnSpinner = document.getElementById('generate-btn-spinner');
+
+        if (!btn || !btnText || !btnSpinner) return;
+
+        if (isLoading) {
+            btn.disabled = true;
+            btn.classList.add('is-loading');
+            btnSpinner.style.display = 'inline-flex';
+            // Update text based on current mode
+            const currentText = btnText.textContent.trim();
+            if (currentText === 'Transform') {
+                btnText.textContent = 'Transforming...';
+            } else {
+                btnText.textContent = 'Generating...';
+            }
+        } else {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            btnSpinner.style.display = 'none';
+            // Restore original text
+            updateGenerateButton();
+        }
+    }
+
+    document.body.addEventListener('htmx:afterSwap', function(evt) {
+        if (evt.detail.target.id === 'job-status-area') {
+            const pollingEl = evt.detail.target.querySelector('[hx-trigger*="every"]');
+            if (pollingEl) { htmx.process(pollingEl); }
+        }
+        if (evt.detail.target.id === 'enhanced-prompt-area') {
+            clearLLMProgress();
+        }
+        // Update active job count
+        if (evt.detail.target.id === 'active-jobs') {
+            // Count job cards (API uses job-status-card, template uses job-item)
+            const count = evt.detail.target.querySelectorAll('.job-status-card, .job-item').length;
+            document.getElementById('active-job-count').textContent = count;
+        }
+    });
+
+    document.body.addEventListener('htmx:responseError', function(evt) {
+        if (evt.detail.target && evt.detail.target.id === 'enhanced-prompt-area') {
+            clearLLMProgress();
+        }
+    });
+</script>
+{% endblock %}

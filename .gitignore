@@ -1,0 +1,28 @@
+# OS
+.DS_Store
+**/.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Environment / secrets
+.env
+**/.env
+
+# Runtime data (SQLite job/gallery DB)
+studio/data/
+*.jsonl
+*.db
+
+# Generated images and uploads
+outputs/
+**/outputs/
+
+# Local model cache (HuggingFace weights live outside the repo)
+hf_cache/
+models/

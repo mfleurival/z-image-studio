@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Z-Image Web{% endblock %}
+
+{% block content %}
+<div id="studio-content" style="display:none;"></div>
+<div class="empty-state">
+    <p>Loading settings...</p>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// When settings is loaded as a direct URL, open the settings modal
+document.addEventListener('DOMContentLoaded', function() {
+    openSettingsModal();
+    // Update URL to root
+    history.replaceState({}, '', '/');
+});
+</script>
+{% endblock %}

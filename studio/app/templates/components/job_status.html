@@ -1,0 +1,184 @@
+{# Job Status Component - HTMX Partial #}
+{# Variables: job_id, status, progress, images, error, created_at, completed_at #}
+
+<div class="job-status-card"
+     id="job-{{ job_id }}"
+     {% if status in ['pending', 'processing'] %}
+     hx-get="/api/jobs/{{ job_id }}"
+     hx-trigger="every 2s"
+     hx-swap="outerHTML"
+     {% endif %}>
+
+    <!-- Job Header -->
+    <div class="job-header">
+        <div class="job-info">
+            <span class="job-id">Job #{{ job_id[-8:] }}...</span>
+            <span class="job-time">{{ created_at }}</span>
+        </div>
+        <div class="job-status-badge status-{{ status }}">
+            {% if status == 'pending' %}
+                <span class="status-icon pending-icon"></span>
+                Pending
+            {% elif status == 'processing' %}
+                <span class="status-icon processing-icon"></span>
+                Processing
+            {% elif status == 'completed' %}
+                <span class="status-icon completed-icon"></span>
+                Completed
+            {% elif status == 'failed' %}
+                <span class="status-icon failed-icon"></span>
+                Failed
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Progress Bar (for pending/processing) -->
+    {% if status in ['pending', 'processing'] %}
+    <div class="progress-section">
+        <div class="progress-bar">
+            <div class="progress-fill" style="width: {{ progress or 0 }}%"></div>
+        </div>
+        <span class="progress-text">{{ progress or 0 }}%</span>
+    </div>
+    <div class="processing-message">
+        {% if status == 'pending' %}
+        <p>Waiting in queue...</p>
+        {% else %}
+        <p>Generating your image{{ 's' if num_outputs and num_outputs > 1 else '' }}...</p>
+        {% endif %}
+        <div class="loading-dots">
+            <span></span><span></span><span></span>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Completed: Show Images -->
+    {% if status == 'completed' and images %}
+    <div class="result-images">
+        <p class="result-count">{{ images|length }} image{{ 's' if images|length > 1 else '' }} generated</p>
+        <div class="image-grid">
+            {% for image in images %}
+            <div class="image-item">
+                <a href="{{ image.url }}" target="_blank" class="image-link">
+                    <img src="{{ image.thumbnail or image.url }}"
+                         alt="Generated image {{ loop.index }}"
+                         loading="lazy">
+                    <div class="image-overlay">
+                        <span class="view-icon">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+                        </span>
+                    </div>
+                </a>
+                <div class="image-actions">
+                    <a href="{{ image.url }}" download class="btn-icon" title="Download">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7,10 12,15 17,10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </a>
+                    <button type="button" class="btn-icon" onclick="copyImageUrl('{{ image.url }}')" title="Copy URL">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="9" y="9" width="13" height="13" rx="2"/>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                        </svg>
+                    </button>
+                </div>
+                {% if image.filename %}
+                <span class="image-filename">{{ image.filename }}</span>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if completed_at %}
+    <div class="completion-info">
+        <span>Completed at {{ completed_at }}</span>
+        {% if generation_time %}
+        <span class="generation-time">{{ generation_time }}s</span>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <!-- Failed: Show Error -->
+    {% if status == 'failed' %}
+    <div class="error-section">
+        <div class="error-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="15" y1="9" x2="9" y2="15"/>
+                <line x1="9" y1="9" x2="15" y2="15"/>
+            </svg>
+        </div>
+        <div class="error-content">
+            <p class="error-title">Generation Failed</p>
+            <p class="error-message">{{ error or 'An unexpected error occurred' }}</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="retryGeneration('{{ job_id }}')">
+            Retry
+        </button>
+    </div>
+    {% endif %}
+
+    <!-- Actions -->
+    {% if status == 'completed' %}
+    <div class="job-actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="generateSimilar('{{ job_id }}')">
+            Generate Similar
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="viewJobDetails('{{ job_id }}')">
+            View Details
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function copyImageUrl(url) {
+    navigator.clipboard.writeText(url).then(function() {
+        // Show toast notification
+        showToast('URL copied to clipboard');
+    });
+}
+
+function retryGeneration(jobId) {
+    // Re-submit the form with the same parameters
+    htmx.ajax('POST', '/api/jobs/' + jobId + '/retry', {
+        target: '#job-status-area',
+        swap: 'innerHTML'
+    });
+}
+
+function generateSimilar(jobId) {
+    // Fetch job details and populate form
+    fetch('/api/jobs/' + jobId)
+        .then(r => r.json())
+        .then(data => {
+            if (data.prompt) {
+                document.getElementById('prompt').value = data.prompt;
+                updateCharCount(document.getElementById('prompt'));
+            }
+        });
+}
+
+function viewJobDetails(jobId) {
+    window.open('/jobs/' + jobId, '_blank');
+}
+
+function showToast(message) {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.classList.add('show'), 10);
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 300);
+    }, 2000);
+}
+</script>

@@ -1,0 +1,582 @@
+<!-- Image Comparison Slider Modal -->
+<div id="compare-slider-modal" class="compare-slider-modal">
+    <div class="compare-slider-overlay" onclick="closeCompareSlider()"></div>
+    <div class="compare-slider-container">
+        <!-- Header -->
+        <div class="compare-slider-header">
+            <h3>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2"/>
+                    <line x1="12" y1="3" x2="12" y2="21"/>
+                    <path d="M9 8l-3 4 3 4"/>
+                    <path d="M15 8l3 4-3 4"/>
+                </svg>
+                Compare Images
+            </h3>
+            <button type="button" class="btn-icon" onclick="closeCompareSlider()" title="Close">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Comparison Area -->
+        <div class="compare-slider-body">
+            <div class="compare-slider-wrapper">
+                <!-- Zoomable container for both images -->
+                <div class="compare-zoom-container" id="compare-zoom-container">
+                    <!-- Before (Original) Image -->
+                    <div class="compare-before-wrapper">
+                        <img id="compare-before-img" src="" alt="Original">
+                    </div>
+
+                    <!-- After (Enhanced) Image -->
+                    <div class="compare-after-wrapper">
+                        <img id="compare-after-img" src="" alt="Enhanced">
+                    </div>
+                </div>
+
+                <!-- Labels (outside zoom container so they don't scale) -->
+                <span class="compare-label compare-label-before">Before</span>
+                <span class="compare-label compare-label-after">After</span>
+
+                <!-- Slider Handle -->
+                <div class="compare-slider-handle" id="compare-slider-handle">
+                    <div class="compare-slider-line"></div>
+                    <div class="compare-slider-button">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M9 6l-4 6 4 6"/>
+                            <path d="M15 6l4 6-4 6"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Zoom controls -->
+                <div class="compare-zoom-controls">
+                    <button type="button" class="compare-zoom-btn" ontouchstart="event.stopPropagation();" onclick="event.stopPropagation(); compareZoomIn();" title="Zoom In">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            <line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
+                        </svg>
+                    </button>
+                    <button type="button" class="compare-zoom-btn" ontouchstart="event.stopPropagation();" onclick="event.stopPropagation(); compareZoomOut();" title="Zoom Out">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            <line x1="8" y1="11" x2="14" y2="11"/>
+                        </svg>
+                    </button>
+                    <button type="button" class="compare-zoom-btn" ontouchstart="event.stopPropagation();" onclick="event.stopPropagation(); compareZoomReset();" title="Reset Zoom">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                            <path d="M3 3v5h5"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer with instructions -->
+        <div class="compare-slider-footer">
+            <span class="compare-hint">Drag the slider to compare</span>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Comparison Slider Modal Styles */
+.compare-slider-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99999999;
+    align-items: center;
+    justify-content: center;
+}
+
+.compare-slider-modal.active {
+    display: flex !important;
+}
+
+.compare-slider-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.95);
+    cursor: pointer;
+}
+
+.compare-slider-container {
+    position: relative;
+    z-index: 1;
+    width: 95vw;
+    max-width: 1200px;
+    max-height: 95vh;
+    background: var(--surface, #1a1a2e);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.compare-slider-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    background: var(--surface-elevated, #252538);
+    border-bottom: 1px solid var(--border, #333);
+}
+
+.compare-slider-header h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text, #fff);
+}
+
+.compare-slider-body {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: #0a0a12;
+    min-height: 300px;
+}
+
+.compare-slider-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: calc(80vh - 140px);
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+}
+
+/* Zoomable container */
+.compare-zoom-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-origin: center center;
+    transition: transform 0.1s ease-out;
+}
+
+/* After image is relative to establish container size */
+.compare-after-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+}
+
+/* Before image is absolute overlay */
+.compare-before-wrapper {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    clip-path: inset(0 50% 0 0);
+}
+
+/* Zoom controls */
+.compare-zoom-controls {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.compare-zoom-btn {
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.85);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+    transition: background 0.2s ease;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+
+.compare-zoom-btn:hover,
+.compare-zoom-btn:active {
+    background: rgba(99, 102, 241, 0.9);
+}
+
+.compare-before-wrapper img,
+.compare-after-wrapper img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.compare-label {
+    position: absolute;
+    bottom: 16px;
+    padding: 6px 14px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 500;
+    border-radius: 20px;
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+}
+
+.compare-label-before {
+    left: 16px;
+}
+
+.compare-label-after {
+    right: 16px;
+}
+
+.compare-slider-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    z-index: 10;
+    width: 4px;
+    transform: translateX(-50%);
+    cursor: ew-resize;
+}
+
+.compare-slider-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    background: #fff;
+    transform: translateX(-50%);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+}
+
+.compare-slider-button {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+    background: var(--primary, #6366f1);
+    border: 3px solid #fff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    cursor: ew-resize;
+}
+
+.compare-slider-button svg {
+    color: #fff;
+}
+
+.compare-slider-footer {
+    padding: 12px 20px;
+    background: var(--surface-elevated, #252538);
+    border-top: 1px solid var(--border, #333);
+    text-align: center;
+}
+
+.compare-hint {
+    color: var(--text-muted, #888);
+    font-size: 0.85rem;
+}
+
+/* Mobile adjustments */
+@media (max-width: 768px) {
+    .compare-slider-container {
+        width: 100vw;
+        max-width: 100vw;
+        max-height: 100vh;
+        border-radius: 0;
+    }
+
+    .compare-slider-body {
+        padding: 10px;
+    }
+
+    .compare-slider-wrapper {
+        max-height: calc(100vh - 140px);
+    }
+
+    .compare-label {
+        font-size: 0.75rem;
+        padding: 4px 10px;
+    }
+
+    .compare-slider-button {
+        width: 36px;
+        height: 36px;
+    }
+}
+</style>
+
+<script>
+// Comparison Slider Modal Functions
+var compareSliderActive = false;
+var compareZoomLevel = 1;
+var comparePanX = 0;
+var comparePanY = 0;
+var compareIsPanning = false;
+var comparePanStartX = 0;
+var comparePanStartY = 0;
+var compareLastTap = 0;
+var comparePinchStartDist = 0;
+var comparePinchStartZoom = 1;
+
+function openCompareSlider(enhancedSrc, originalSrc) {
+    console.log('openCompareSlider called:', enhancedSrc, originalSrc);
+
+    var modal = document.getElementById('compare-slider-modal');
+    console.log('Modal element:', modal);
+
+    if (!modal) {
+        console.error('Compare slider modal not found!');
+        return;
+    }
+
+    var beforeImg = document.getElementById('compare-before-img');
+    var afterImg = document.getElementById('compare-after-img');
+    var handle = document.getElementById('compare-slider-handle');
+    var beforeWrapper = modal.querySelector('.compare-before-wrapper');
+
+    // Normalize paths
+    enhancedSrc = normalizeImagePath(enhancedSrc);
+    originalSrc = normalizeImagePath(originalSrc);
+    console.log('Normalized paths:', enhancedSrc, originalSrc);
+
+    // Set images: Before = Original, After = Enhanced
+    beforeImg.src = originalSrc;
+    afterImg.src = enhancedSrc;
+
+    // Reset slider position to 50%
+    handle.style.left = '50%';
+    beforeWrapper.style.clipPath = 'inset(0 50% 0 0)';
+
+    // Reset zoom/pan
+    compareZoomReset();
+
+    // Show modal
+    modal.classList.add('active');
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+
+    // Initialize slider interaction after images load
+    afterImg.onload = function() {
+        initCompareSlider();
+        initCompareZoom();
+    };
+}
+
+function closeCompareSlider() {
+    var modal = document.getElementById('compare-slider-modal');
+    modal.classList.remove('active');
+    modal.style.display = 'none';
+    document.body.style.overflow = '';
+    compareSliderActive = false;
+}
+
+function initCompareSlider() {
+    var wrapper = document.querySelector('.compare-slider-wrapper');
+    var handle = document.getElementById('compare-slider-handle');
+    var beforeWrapper = document.querySelector('.compare-slider-modal .compare-before-wrapper');
+
+    if (!wrapper || !handle || !beforeWrapper) return;
+
+    function updateSlider(clientX) {
+        var rect = wrapper.getBoundingClientRect();
+        var x = clientX - rect.left;
+        var percent = Math.max(0, Math.min(100, (x / rect.width) * 100));
+
+        handle.style.left = percent + '%';
+        beforeWrapper.style.clipPath = 'inset(0 ' + (100 - percent) + '% 0 0)';
+    }
+
+    function onPointerDown(e) {
+        compareSliderActive = true;
+        updateSlider(e.clientX || (e.touches && e.touches[0].clientX));
+        e.preventDefault();
+    }
+
+    function onPointerMove(e) {
+        if (!compareSliderActive) return;
+        updateSlider(e.clientX || (e.touches && e.touches[0].clientX));
+        e.preventDefault();
+    }
+
+    function onPointerUp() {
+        compareSliderActive = false;
+    }
+
+    // Remove old listeners (in case of re-init)
+    handle.onmousedown = null;
+    handle.ontouchstart = null;
+    wrapper.onmousedown = null;
+    wrapper.ontouchstart = null;
+
+    // Mouse events
+    handle.addEventListener('mousedown', onPointerDown);
+    wrapper.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('mousemove', onPointerMove);
+    document.addEventListener('mouseup', onPointerUp);
+
+    // Touch events
+    handle.addEventListener('touchstart', onPointerDown, { passive: false });
+    wrapper.addEventListener('touchstart', onPointerDown, { passive: false });
+    document.addEventListener('touchmove', onPointerMove, { passive: false });
+    document.addEventListener('touchend', onPointerUp);
+}
+
+// Close on Escape key
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        var modal = document.getElementById('compare-slider-modal');
+        if (modal && modal.classList.contains('active')) {
+            closeCompareSlider();
+        }
+    }
+});
+
+// Zoom functions
+function compareZoomIn() {
+    compareZoomLevel = Math.min(5, compareZoomLevel * 1.5);
+    applyCompareTransform();
+}
+
+function compareZoomOut() {
+    compareZoomLevel = Math.max(1, compareZoomLevel / 1.5);
+    if (compareZoomLevel === 1) {
+        comparePanX = 0;
+        comparePanY = 0;
+    }
+    applyCompareTransform();
+}
+
+function compareZoomReset() {
+    compareZoomLevel = 1;
+    comparePanX = 0;
+    comparePanY = 0;
+    applyCompareTransform();
+}
+
+function applyCompareTransform() {
+    var container = document.getElementById('compare-zoom-container');
+    if (!container) return;
+    container.style.transform = 'scale(' + compareZoomLevel + ') translate(' + comparePanX + 'px, ' + comparePanY + 'px)';
+}
+
+function initCompareZoom() {
+    var wrapper = document.querySelector('.compare-slider-wrapper');
+    if (!wrapper) return;
+
+    // Double-tap to zoom
+    wrapper.addEventListener('touchend', function(e) {
+        if (e.touches.length > 0) return; // Still has touches
+
+        var now = Date.now();
+        if (now - compareLastTap < 300) {
+            // Double tap detected
+            e.preventDefault();
+            if (compareZoomLevel > 1) {
+                compareZoomReset();
+            } else {
+                // Zoom to 2.5x at tap location
+                var rect = wrapper.getBoundingClientRect();
+                var touch = e.changedTouches[0];
+                var x = touch.clientX - rect.left;
+                var y = touch.clientY - rect.top;
+
+                // Calculate pan to center on tap point
+                var centerX = rect.width / 2;
+                var centerY = rect.height / 2;
+                comparePanX = (centerX - x) / 2.5;
+                comparePanY = (centerY - y) / 2.5;
+                compareZoomLevel = 2.5;
+                applyCompareTransform();
+            }
+        }
+        compareLastTap = now;
+    });
+
+    // Pinch to zoom AND pan (both require two fingers)
+    wrapper.addEventListener('touchstart', function(e) {
+        if (e.touches.length === 2) {
+            e.preventDefault();
+            // Calculate initial pinch distance
+            var dx = e.touches[0].clientX - e.touches[1].clientX;
+            var dy = e.touches[0].clientY - e.touches[1].clientY;
+            comparePinchStartDist = Math.sqrt(dx * dx + dy * dy);
+            comparePinchStartZoom = compareZoomLevel;
+            // Calculate initial midpoint for panning
+            var midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            var midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            comparePanStartX = midX - comparePanX * compareZoomLevel;
+            comparePanStartY = midY - comparePanY * compareZoomLevel;
+            compareIsPanning = true;
+        }
+    }, { passive: false });
+
+    wrapper.addEventListener('touchmove', function(e) {
+        if (e.touches.length === 2) {
+            e.preventDefault();
+            // Calculate pinch zoom
+            var dx = e.touches[0].clientX - e.touches[1].clientX;
+            var dy = e.touches[0].clientY - e.touches[1].clientY;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            var scale = dist / comparePinchStartDist;
+            compareZoomLevel = Math.max(1, Math.min(5, comparePinchStartZoom * scale));
+
+            // Calculate pan from midpoint movement (two-finger pan)
+            if (compareIsPanning && compareZoomLevel > 1) {
+                var midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                var midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                comparePanX = (midX - comparePanStartX) / compareZoomLevel;
+                comparePanY = (midY - comparePanStartY) / compareZoomLevel;
+            }
+
+            if (compareZoomLevel === 1) {
+                comparePanX = 0;
+                comparePanY = 0;
+            }
+            applyCompareTransform();
+        }
+    }, { passive: false });
+
+    wrapper.addEventListener('touchend', function(e) {
+        if (e.touches.length < 2) {
+            comparePinchStartDist = 0;
+            compareIsPanning = false;
+        }
+    });
+
+    // Mouse wheel zoom (for desktop)
+    wrapper.addEventListener('wheel', function(e) {
+        e.preventDefault();
+        if (e.deltaY < 0) {
+            compareZoomIn();
+        } else {
+            compareZoomOut();
+        }
+    }, { passive: false });
+}
+</script>

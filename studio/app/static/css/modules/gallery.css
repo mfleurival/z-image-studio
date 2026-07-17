@@ -1,0 +1,410 @@
+/* ========================================
+   Gallery View Styles — Masonry Layout
+   ======================================== */
+
+/* Gallery View Container */
+.gallery-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-height: calc(100vh - 60px);
+    padding: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.gallery-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-sm);
+    flex-shrink: 0;
+}
+
+.gallery-header .page-header { margin: 0; }
+
+.gallery-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.gallery-controls-label {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+
+.gallery-col-btns {
+    display: flex;
+    gap: 4px;
+    background: var(--color-bg-input);
+    padding: 3px;
+    border-radius: var(--radius-sm);
+}
+
+.gallery-col-btn {
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-muted);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, color 0.15s;
+}
+
+.gallery-col-btn:hover {
+    background: var(--color-bg-panel);
+    color: var(--color-text);
+}
+
+.gallery-col-btn.active {
+    background: var(--color-primary);
+    color: #fff;
+}
+
+/* Filters */
+.gallery-filters {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    padding: 0 var(--spacing-xl) var(--spacing-md);
+    flex-shrink: 0;
+}
+
+.gallery-filters .filter-controls {
+    display: flex;
+    gap: var(--spacing-sm);
+}
+
+.gallery-filters .filter-select {
+    padding: 6px 28px 6px 10px;
+    font-size: 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-input);
+    color: var(--color-text);
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+}
+
+.gallery-filters .filter-select:hover {
+    border-color: var(--color-border-hover);
+}
+
+.clear-filters-btn {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.clear-filters-btn:hover {
+    background: var(--color-bg-panel);
+    color: var(--color-text);
+}
+
+.gallery-scroll-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 4px 4px;
+}
+
+.gallery-container { width: 100%; }
+.gallery-stats { margin-bottom: var(--spacing-md); font-size: 0.9rem; color: var(--color-text-muted); }
+
+/* ---- Masonry via JS absolute positioning ---- */
+.gallery-grid {
+    position: relative;
+}
+
+/* Gallery items — positioned by layoutMasonry() */
+.gallery-item {
+    position: absolute;
+    overflow: hidden;
+}
+
+
+.gallery-image-wrapper { position: relative; }
+
+.gallery-image-link {
+    display: block;
+    overflow: hidden;
+    background: var(--color-bg-input);
+}
+
+.gallery-image-link img {
+    width: 100%;
+    height: auto;
+    display: block;
+    transition: transform var(--transition-normal);
+}
+
+
+.gallery-delete-btn { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 6px; border: none; background: rgba(0, 0, 0, 0.6); color: #ccc; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s, background 0.15s, color 0.15s; z-index: 2; backdrop-filter: blur(4px); }
+.gallery-item:hover .gallery-delete-btn { opacity: 1; }
+.gallery-delete-btn:hover { background: rgba(220, 38, 38, 0.85); color: #fff; }
+.gallery-item.deleting { opacity: 0.4; pointer-events: none; transform: scale(0.95); transition: opacity 0.3s, transform 0.3s; }
+
+/* Rating overlay on image */
+.gallery-image-wrapper .rating-overlay {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    background: rgba(10, 10, 14, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 2;
+    backdrop-filter: blur(6px);
+}
+
+.gallery-item:hover .rating-overlay,
+.gallery-item:focus-within .rating-overlay {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Show a compact rating badge when image has been rated */
+.gallery-image-wrapper .rating-overlay.has-rating {
+    opacity: 1;
+    transform: translateY(0);
+    padding: 4px 6px;
+}
+.gallery-image-wrapper .rating-overlay.has-rating .rating-flags {
+    display: none;
+}
+.gallery-item:hover .rating-overlay.has-rating .rating-flags,
+.gallery-item:focus-within .rating-overlay.has-rating .rating-flags {
+    display: flex;
+}
+.gallery-item:hover .rating-overlay.has-rating {
+    padding: 6px 8px;
+}
+
+@media (max-width: 768px) {
+    .gallery-image-wrapper .rating-overlay {
+        display: none;
+    }
+}
+
+.gallery-image-wrapper .rating-label {
+    display: none;
+}
+
+.gallery-image-wrapper .rating-star {
+    font-size: 0.8rem;
+}
+
+.gallery-image-wrapper .rating-flag {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+}
+
+/* Pagination Footer */
+.gallery-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--spacing-md) var(--spacing-xl);
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg-panel);
+    flex-shrink: 0;
+}
+
+.pagination-info {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
+.pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.pagination-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-input);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.pagination-btn:hover:not(.disabled) {
+    background: var(--color-bg-panel);
+    border-color: var(--color-border-hover);
+}
+
+.pagination-btn.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.pagination-pages {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.pagination-page {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-input);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.pagination-page:hover:not(.active) {
+    background: var(--color-bg-panel);
+    border-color: var(--color-border-hover);
+}
+
+.pagination-page.active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+}
+
+.pagination-ellipsis {
+    padding: 0 4px;
+    color: var(--color-text-muted);
+}
+
+.per-page-selector {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
+.per-page-select {
+    padding: 4px 24px 4px 8px;
+    font-size: 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-input);
+    color: var(--color-text);
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 6px center;
+}
+
+/* ---- Mobile ---- */
+@media (max-width: 768px) {
+    .gallery-view {
+        max-height: none !important;
+        height: auto !important;
+        min-height: calc(100vh - 56px);
+        min-height: calc(100dvh - 56px);
+        overflow: visible !important;
+    }
+
+    .gallery-scroll-container {
+        flex: none;
+        overflow: visible;
+        height: auto;
+        padding: 0 var(--spacing-md) var(--spacing-lg);
+    }
+
+    .gallery-header {
+        padding: var(--spacing-md);
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--spacing-sm);
+        position: sticky;
+        top: 56px;
+        background: var(--color-bg);
+        z-index: 10;
+    }
+
+    .gallery-controls {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    /* Masonry column counts handled by JS layoutMasonry() */
+
+    .gallery-filters {
+        flex-wrap: wrap;
+        padding: 0 var(--spacing-md) var(--spacing-md);
+        gap: var(--spacing-sm);
+        position: sticky;
+        top: 140px;
+        background: var(--color-bg);
+        z-index: 9;
+    }
+
+    .gallery-filters .filter-controls {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .gallery-filters .filter-select {
+        flex: 1;
+        min-width: 100px;
+    }
+
+    .gallery-footer {
+        flex-wrap: wrap;
+        gap: var(--spacing-sm);
+        justify-content: center;
+        padding: var(--spacing-md);
+        position: sticky;
+        bottom: 0;
+        background: var(--color-bg-panel);
+        border-top: 1px solid var(--color-border);
+    }
+
+    .pagination-info, .per-page-selector {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .pagination-controls {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 480px) {
+    .gallery-col-btn {
+        width: 32px;
+        height: 32px;
+    }
+
+    .pagination-pages {
+        display: none;
+    }
+}

@@ -1,0 +1,368 @@
+<!-- Settings Partial (loaded via HTMX into settings modal body) -->
+<div class="settings-container">
+    <!-- LM Studio Connection -->
+    <div class="settings-section">
+        <h3 class="settings-section-title">LM Studio Connection</h3>
+        <p class="settings-description">
+            The LM Studio server is used for local LLM prompt enhancement (Qwen models).
+            Update the URL below if your LM Studio host IP changes.
+        </p>
+
+        <div class="form-group" style="margin-bottom: var(--spacing-md);">
+            <label class="form-label" for="lmstudio-url">LM Studio URL</label>
+            <div class="input-with-button" style="display: flex; gap: var(--spacing-sm);">
+                <input type="text"
+                       id="lmstudio-url"
+                       class="form-input"
+                       value="{{ current_settings.lmstudio_url }}"
+                       placeholder="http://host.docker.internal:1234">
+                <button type="button"
+                        class="btn btn-secondary"
+                        id="test-lmstudio-btn"
+                        onclick="testLmStudioConnection()">
+                    Test
+                </button>
+            </div>
+        </div>
+
+        <div id="lmstudio-test-result" style="display: none;"></div>
+
+        <div class="settings-actions">
+            <button type="button"
+                    class="btn btn-primary"
+                    id="save-lmstudio-btn"
+                    onclick="saveLmStudioSettings()">
+                Save LM Studio Settings
+            </button>
+        </div>
+
+        <div id="lmstudio-save-result" style="display: none;"></div>
+    </div>
+
+    <!-- Local Generator (This Machine) -->
+    <div class="settings-section">
+        <h3 class="settings-section-title">Local Generator (This Machine)</h3>
+        <p class="settings-description">
+            The local MPS generator service running on this machine (port 8056).
+            Preload models to warm up the GPU, or unload to free memory.
+        </p>
+
+        <div class="local-gen-card">
+            <!-- Header with status -->
+            <div class="local-gen-header">
+                <div class="local-gen-title">
+                    <span class="local-gen-name">MPS Generator</span>
+                    <span class="local-gen-badge">Local</span>
+                </div>
+                <div class="local-gen-status" id="local-gen-status">
+                    <span class="local-gen-dot" id="local-service-indicator"></span>
+                    <span class="local-gen-status-text" id="local-service-status-text">Checking...</span>
+                </div>
+            </div>
+
+            <!-- Pipeline Grid -->
+            <div class="local-gen-pipelines">
+                <div class="local-gen-label">Loaded Pipelines</div>
+                <div class="pipeline-grid">
+                    <div class="pipeline-chip" id="pipeline-text2img">
+                        <span class="pipeline-dot"></span>
+                        <span class="pipeline-name">Text2Img</span>
+                    </div>
+                    <div class="pipeline-chip" id="pipeline-img2img">
+                        <span class="pipeline-dot"></span>
+                        <span class="pipeline-name">Img2Img</span>
+                    </div>
+                    <div class="pipeline-chip" id="pipeline-zimage-base">
+                        <span class="pipeline-dot"></span>
+                        <span class="pipeline-name">Z-Image Base</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stats Row -->
+            <div class="local-gen-stats">
+                <div class="stat-box">
+                    <span class="stat-value" id="local-queue-depth">0</span>
+                    <span class="stat-label">Queue</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" id="local-active-jobs">0</span>
+                    <span class="stat-label">Active</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" id="local-total-jobs">0</span>
+                    <span class="stat-label">Total</span>
+                </div>
+            </div>
+
+            <!-- Control Buttons -->
+            <div class="local-gen-actions">
+                <button type="button" class="local-gen-btn preload" id="btn-local-preload" onclick="preloadLocalService()" disabled>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+                    </svg>
+                    Preload GPU
+                </button>
+                <button type="button" class="local-gen-btn unload" id="btn-local-unload" onclick="unloadLocalService()" disabled>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>
+                    </svg>
+                    Unload
+                </button>
+            </div>
+        </div>
+
+        <div id="local-service-result" style="display: none;"></div>
+    </div>
+
+    <!-- Gallery Maintenance -->
+    <div class="settings-section">
+        <h3 class="settings-section-title">Gallery Maintenance</h3>
+        <p class="settings-description">
+            Scan the outputs directory for images created by external tools
+            that haven't been indexed in the gallery yet. The app also scans automatically every 30 seconds.
+        </p>
+
+        <div class="settings-actions" style="display: flex; align-items: center; gap: var(--spacing-md);">
+            <button type="button"
+                    class="btn btn-primary"
+                    id="scan-images-btn"
+                    onclick="scanForNewImages()">
+                Scan for New Images
+            </button>
+            <span id="scan-images-status" style="font-size: 0.85rem; color: var(--color-text-muted);"></span>
+        </div>
+
+        <div id="scan-images-result" style="display: none;"></div>
+    </div>
+</div>
+
+<script>
+    async function testLmStudioConnection() {
+        var urlInput = document.getElementById('lmstudio-url');
+        var btn = document.getElementById('test-lmstudio-btn');
+        var resultDiv = document.getElementById('lmstudio-test-result');
+        var url = urlInput.value.trim();
+        if (!url) { showSettingsResult(resultDiv, 'error', 'Please enter a URL'); return; }
+        btn.disabled = true; btn.textContent = 'Testing...';
+        resultDiv.style.display = 'none';
+        try {
+            var resp = await fetch('/api/settings/test-lmstudio', {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ url: url })
+            });
+            var data = await resp.json();
+            if (data.status === 'ok') {
+                var modelsHtml = data.model_count > 0 ? '<div style="margin-top: 4px;">' + data.model_count + ' model(s) loaded</div>' : '<div style="margin-top: 4px;">No models currently loaded</div>';
+                showSettingsResult(resultDiv, 'success', '<div class="result-title">Connection successful</div><div>' + escapeSettingsHtml(data.message) + '</div>' + modelsHtml);
+            } else {
+                showSettingsResult(resultDiv, 'error', '<div class="result-title">Connection failed</div><div>' + escapeSettingsHtml(data.message) + '</div>');
+            }
+        } catch (e) {
+            showSettingsResult(resultDiv, 'error', '<div class="result-title">Request failed</div><div>' + escapeSettingsHtml(e.message) + '</div>');
+        } finally { btn.disabled = false; btn.textContent = 'Test'; }
+    }
+
+    async function saveLmStudioSettings() {
+        var urlInput = document.getElementById('lmstudio-url');
+        var btn = document.getElementById('save-lmstudio-btn');
+        var resultDiv = document.getElementById('lmstudio-save-result');
+        var url = urlInput.value.trim();
+        if (!url) { showSettingsResult(resultDiv, 'error', 'Please enter a URL'); return; }
+        btn.disabled = true; btn.textContent = 'Saving...';
+        resultDiv.style.display = 'none';
+        try {
+            var resp = await fetch('/api/settings', { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ lmstudio_url: url }) });
+            var data = await resp.json();
+            if (data.status === 'saved') {
+                showSettingsResult(resultDiv, 'success', 'Settings saved successfully');
+                if (data.settings && data.settings.lmstudio_url) urlInput.value = data.settings.lmstudio_url;
+                showToast('LM Studio settings saved');
+            } else { showSettingsResult(resultDiv, 'error', 'Failed to save settings'); }
+        } catch (e) { showSettingsResult(resultDiv, 'error', 'Save failed: ' + e.message); }
+        finally { btn.disabled = false; btn.textContent = 'Save LM Studio Settings'; }
+    }
+
+    function showSettingsResult(div, type, html) {
+        div.innerHTML = '<div class="test-result-box ' + type + '">' + html + '</div>';
+        div.style.display = 'block';
+        if (type === 'success') setTimeout(function() { div.style.display = 'none'; }, 5000);
+    }
+
+    function escapeSettingsHtml(str) { var div = document.createElement('div'); div.textContent = str; return div.innerHTML; }
+
+    // ── Local Generator Service Controls ────────────────────────────────
+
+    var localStatusInterval = null;
+
+    async function checkLocalServiceStatus() {
+        var indicator = document.getElementById('local-service-indicator');
+        var statusText = document.getElementById('local-service-status-text');
+        var btnPreload = document.getElementById('btn-local-preload');
+        var btnUnload = document.getElementById('btn-local-unload');
+        var queueDepth = document.getElementById('local-queue-depth');
+        var activeJobs = document.getElementById('local-active-jobs');
+        var totalJobs = document.getElementById('local-total-jobs');
+
+        if (!indicator) return;
+
+        indicator.className = 'local-gen-dot checking';
+
+        try {
+            var resp = await fetch('/api/local/status');
+            var data = await resp.json();
+
+            if (data.status === 'online') {
+                indicator.className = 'local-gen-dot running';
+                var pipelineCount = countLoadedPipelines(data.pipelines);
+                statusText.textContent = 'Online (' + pipelineCount + ' pipeline' + (pipelineCount !== 1 ? 's' : '') + ' loaded)';
+                btnPreload.disabled = false;
+                btnUnload.disabled = data.active_jobs > 0 || pipelineCount === 0;
+            } else if (data.status === 'offline') {
+                indicator.className = 'local-gen-dot offline';
+                statusText.textContent = 'Service offline';
+                btnPreload.disabled = true;
+                btnUnload.disabled = true;
+            } else {
+                indicator.className = 'local-gen-dot stopped';
+                statusText.textContent = 'Status unknown';
+                btnPreload.disabled = true;
+                btnUnload.disabled = true;
+            }
+
+            // Update pipeline indicators
+            updatePipelineIndicators(data.pipelines || {});
+
+            // Update queue stats
+            queueDepth.textContent = data.queue_depth || 0;
+            activeJobs.textContent = data.active_jobs || 0;
+            totalJobs.textContent = data.total_jobs || 0;
+
+        } catch (e) {
+            indicator.className = 'local-gen-dot offline';
+            statusText.textContent = 'Connection error';
+            btnPreload.disabled = true;
+            btnUnload.disabled = true;
+        }
+    }
+
+    function countLoadedPipelines(pipelines) {
+        if (!pipelines) return 0;
+        var count = 0;
+        for (var key in pipelines) {
+            if (pipelines[key] === true) count++;
+        }
+        return count;
+    }
+
+    function updatePipelineIndicators(pipelines) {
+        var mapping = {
+            'text2img': 'pipeline-text2img',
+            'img2img': 'pipeline-img2img',
+            'zimage_base': 'pipeline-zimage-base'
+        };
+
+        for (var key in mapping) {
+            var el = document.getElementById(mapping[key]);
+            if (el) {
+                if (pipelines[key] === true) {
+                    el.classList.add('loaded');
+                } else {
+                    el.classList.remove('loaded');
+                }
+            }
+        }
+    }
+
+    async function preloadLocalService() {
+        var btn = document.getElementById('btn-local-preload');
+        var statusText = document.getElementById('local-service-status-text');
+        var resultDiv = document.getElementById('local-service-result');
+
+        btn.disabled = true;
+        statusText.textContent = 'Preloading...';
+
+        try {
+            var resp = await fetch('/api/local/preload', { method: 'POST' });
+            var data = await resp.json();
+
+            if (resp.ok && data.success) {
+                var msg = 'Model preloaded';
+                if (data.load_time_seconds) {
+                    msg += ' (' + data.load_time_seconds.toFixed(1) + 's)';
+                }
+                showToast(msg);
+                setTimeout(checkLocalServiceStatus, 500);
+            } else {
+                showToast('Preload failed: ' + (data.detail || 'Unknown error'), 'error');
+                checkLocalServiceStatus();
+            }
+        } catch (e) {
+            showToast('Preload failed: ' + e.message, 'error');
+            checkLocalServiceStatus();
+        }
+    }
+
+    async function unloadLocalService() {
+        var btn = document.getElementById('btn-local-unload');
+        var statusText = document.getElementById('local-service-status-text');
+
+        btn.disabled = true;
+        statusText.textContent = 'Unloading...';
+
+        try {
+            var resp = await fetch('/api/local/unload', { method: 'POST' });
+            var data = await resp.json();
+
+            if (resp.ok && data.success) {
+                showToast('Pipelines unloaded');
+                setTimeout(checkLocalServiceStatus, 500);
+            } else {
+                showToast('Unload failed: ' + (data.detail || 'Unknown error'), 'error');
+                checkLocalServiceStatus();
+            }
+        } catch (e) {
+            showToast('Unload failed: ' + e.message, 'error');
+            checkLocalServiceStatus();
+        }
+    }
+
+    function initLocalServiceStatus() {
+        checkLocalServiceStatus();
+        // Poll every 10 seconds
+        if (localStatusInterval) clearInterval(localStatusInterval);
+        localStatusInterval = setInterval(checkLocalServiceStatus, 10000);
+    }
+
+    // ── Gallery Scan ─────────────────────────────────────────────────────
+
+    async function scanForNewImages() {
+        var btn = document.getElementById('scan-images-btn');
+        var status = document.getElementById('scan-images-status');
+        var resultDiv = document.getElementById('scan-images-result');
+
+        btn.disabled = true;
+        btn.textContent = 'Scanning...';
+        status.textContent = '';
+        resultDiv.style.display = 'none';
+
+        try {
+            var resp = await fetch('/api/gallery/scan', { method: 'POST' });
+            var data = await resp.json();
+
+            if (data.indexed > 0) {
+                showSettingsResult(resultDiv, 'success', 'Found and indexed ' + data.indexed + ' new image' + (data.indexed !== 1 ? 's' : ''));
+                showToast(data.indexed + ' new image' + (data.indexed !== 1 ? 's' : '') + ' indexed');
+            } else {
+                showSettingsResult(resultDiv, 'success', 'No new images found — gallery is up to date');
+            }
+        } catch (e) {
+            showSettingsResult(resultDiv, 'error', 'Scan failed: ' + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Scan for New Images';
+        }
+    }
+
+    // Initialize
+    initLocalServiceStatus();
+</script>

@@ -1,0 +1,21 @@
+# Z-Image Studio — native MPS generation engine (Apple Silicon)
+#
+# This service runs OUTSIDE Docker so it can reach Metal Performance Shaders.
+# Install into a dedicated venv:  python -m venv .venv && source .venv/bin/activate
+#
+# torch/diffusers pull the Z-Image pipelines; realesrgan/basicsr power upscaling.
+torch>=2.4
+torchvision>=0.19
+diffusers>=0.31
+transformers>=4.44
+accelerate>=0.34
+safetensors>=0.4
+flask>=3.0
+Pillow>=10.4
+numpy>=1.26
+
+# Real-ESRGAN upscaling. basicsr is required by realesrgan.
+# Note: basicsr may need a small patch on newer torchvision
+# (functional_tensor import). See engine/README.md if install fails.
+realesrgan>=0.3.0
+basicsr>=1.4.2

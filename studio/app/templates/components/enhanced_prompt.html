@@ -1,0 +1,99 @@
+{# Enhanced Prompt Component - HTMX Partial #}
+{# Variables: enhanced_prompt, original_prompt, char_count, provider #}
+
+<div class="enhanced-prompt-card">
+    <div class="enhanced-header">
+        <div class="enhanced-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+            </svg>
+            <span>Enhanced Prompt</span>
+        </div>
+        <span class="enhanced-provider">via {{ provider|title }}</span>
+    </div>
+
+    <div class="enhanced-content">
+        <p class="enhanced-text" id="enhanced-text">{{ enhanced_prompt }}</p>
+    </div>
+
+    <div class="enhanced-footer">
+        <div class="enhanced-stats">
+            <span class="char-count {% if char_count >= 600 and char_count <= 1600 %}optimal{% elif char_count > 1600 %}warning{% endif %}">
+                {{ char_count }} characters
+            </span>
+            {% if char_count >= 600 and char_count <= 1600 %}
+            <span class="optimal-badge">Optimal length</span>
+            {% elif char_count > 1600 %}
+            <span class="warning-badge">May be too long</span>
+            {% elif char_count < 600 %}
+            <span class="hint-badge">Could be more detailed</span>
+            {% endif %}
+        </div>
+
+        <div class="enhanced-actions">
+            <button type="button"
+                    class="btn btn-primary btn-sm"
+                    onclick="useEnhancedPrompt(document.getElementById('enhanced-text').textContent)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="20,6 9,17 4,12"/>
+                </svg>
+                Use This
+            </button>
+            <button type="button"
+                    class="btn btn-outline btn-sm"
+                    onclick="copyToClipboard(document.getElementById('enhanced-text').textContent)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                Copy
+            </button>
+            <button type="button"
+                    class="btn btn-ghost btn-sm"
+                    onclick="this.closest('.enhanced-prompt-card').remove()">
+                Dismiss
+            </button>
+        </div>
+    </div>
+
+    <!-- Comparison toggle -->
+    <details class="comparison-section">
+        <summary class="comparison-toggle">Compare with original</summary>
+        <div class="comparison-content">
+            <div class="comparison-item">
+                <span class="comparison-label">Original ({{ original_prompt|length }} chars)</span>
+                <p class="comparison-text original">{{ original_prompt }}</p>
+            </div>
+            <div class="comparison-item">
+                <span class="comparison-label">Enhanced ({{ char_count }} chars)</span>
+                <p class="comparison-text enhanced">{{ enhanced_prompt }}</p>
+            </div>
+        </div>
+    </details>
+</div>
+
+<script>
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(function() {
+        showToast('Copied to clipboard');
+    });
+}
+
+function showToast(message) {
+    // Remove existing toast if any
+    const existing = document.querySelector('.toast');
+    if (existing) existing.remove();
+
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.classList.add('show'), 10);
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 300);
+    }, 2000);
+}
+</script>

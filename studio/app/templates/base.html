@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Z-Image Web{% endblock %}</title>
+
+    <!-- HTMX -->
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+
+    <!-- GLightbox -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/glightbox/dist/css/glightbox.min.css">
+
+    <!-- Custom Styles (modular) -->
+    <link rel="stylesheet" href="/static/css/modules/base.css">
+    <link rel="stylesheet" href="/static/css/modules/components.css">
+    <link rel="stylesheet" href="/static/css/modules/lightbox.css">
+    <link rel="stylesheet" href="/static/css/modules/ratings.css">
+    <link rel="stylesheet" href="/static/css/modules/editor.css">
+    <link rel="stylesheet" href="/static/css/modules/jobs.css">
+    <link rel="stylesheet" href="/static/css/modules/gallery.css">
+    <link rel="stylesheet" href="/static/css/modules/settings.css">
+    <link rel="stylesheet" href="/static/css/modules/dashboard.css">
+
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="{% block body_class %}dashboard-layout{% endblock %}">
+    {% block body %}
+    <!-- Dashboard Header -->
+    <header class="dashboard-header">
+        <div class="header-brand">
+            <span class="logo-icon">Z</span>
+            <span class="logo-text">Z-Image</span>
+        </div>
+        <div class="header-controls">
+            <!-- Model selector moved to center column -->
+        </div>
+        <nav class="header-nav">
+            <a href="/" class="nav-link {% if request and request.url.path == '/' %}active{% endif %}" onclick="navigateTo('studio', event)">Studio</a>
+            <a href="/jobs" class="nav-link {% if request and request.url.path == '/jobs' %}active{% endif %}" onclick="navigateTo('jobs', event)">Jobs</a>
+            <a href="/gallery" class="nav-link {% if request and request.url.path == '/gallery' %}active{% endif %}" onclick="navigateTo('gallery', event)">Gallery</a>
+            <button type="button" class="btn-icon header-settings-btn" onclick="openSettingsModal()" title="Settings">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+            </button>
+        </nav>
+    </header>
+
+    <!-- Main Dashboard Content -->
+    <main class="dashboard-content" id="main-content">
+        {% block content %}{% endblock %}
+    </main>
+    {% endblock %}
+
+    {% block extra_scripts %}{% endblock %}
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="settings-modal" style="display:none;">
+        <div class="settings-modal-overlay" onclick="closeSettingsModal()"></div>
+        <div class="settings-modal-container">
+            <div class="settings-modal-header">
+                <h3>Settings</h3>
+                <button type="button" class="btn-icon" onclick="closeSettingsModal()" title="Close">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="settings-modal-body" id="settings-modal-body">
+                <div class="empty-state">
+                    <span class="spinner"></span>
+                    <p>Loading settings...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Image Editor Modal (global, available on all pages) -->
+    <div id="image-editor-modal" class="editor-modal" style="display:none;">
+        <div class="editor-overlay" onclick="closeEditor()"></div>
+        <div class="editor-layout">
+            <!-- Filmstrip Panel (left) -->
+            <div class="editor-filmstrip" id="editor-filmstrip" data-cols="2">
+                <div class="filmstrip-header">
+                    <span class="filmstrip-header-title">Library</span>
+                    <button type="button" class="filmstrip-toggle-btn" onclick="toggleFilmstrip()" title="Toggle filmstrip">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="15 18 9 12 15 6"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="filmstrip-list" id="filmstrip-list">
+                    <!-- Populated by JS -->
+                </div>
+                <div class="filmstrip-footer">
+                    <span class="filmstrip-count" id="filmstrip-count"></span>
+                    <div class="filmstrip-col-btns">
+                        <button type="button" class="filmstrip-col-btn" onclick="setFilmstripColumns(1)" title="1 column" data-cols="1">
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="8" height="12" rx="1"/></svg>
+                        </button>
+                        <button type="button" class="filmstrip-col-btn active" onclick="setFilmstripColumns(2)" title="2 columns" data-cols="2">
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="5" height="12" rx="1"/><rect x="8" y="1" width="5" height="12" rx="1"/></svg>
+                        </button>
+                        <button type="button" class="filmstrip-col-btn" onclick="setFilmstripColumns(3)" title="3 columns" data-cols="3">
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="0.5" y="1" width="3.5" height="12" rx="1"/><rect x="5.25" y="1" width="3.5" height="12" rx="1"/><rect x="10" y="1" width="3.5" height="12" rx="1"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Canvas Area (center) -->
+            <div class="editor-canvas" id="editor-image-panel">
+                <div class="image-wrapper">
+                    <img id="editor-image" src="" alt="Preview">
+                </div>
+                <!-- Before/After Comparison View -->
+                <div id="editor-comparison" class="editor-comparison" style="display:none;">
+                    <img id="comparison-after" src="" alt="Edited" class="comparison-img">
+                    <img id="comparison-before" src="" alt="Original" class="comparison-img comparison-before-img">
+                    <div id="comparison-handle" class="comparison-handle">
+                        <div class="comparison-line"></div>
+                        <div class="comparison-knob">&#x2194;</div>
+                    </div>
+                    <span class="comparison-label comparison-label-left">Original</span>
+                    <span class="comparison-label comparison-label-right">Edited</span>
+                </div>
+                <!-- Floating bottom toolbar -->
+                <div class="canvas-toolbar">
+                    <span id="editor-dimensions-display">&mdash;</span>
+                    <span class="toolbar-divider"></span>
+                    <span id="editor-zoom-level">100%</span>
+                    <button type="button" class="zoom-reset-btn" onclick="resetEditorZoom()" title="Reset zoom">Reset</button>
+                </div>
+                <div id="editor-zoom-indicator" class="editor-zoom-indicator" style="display:none;">
+                    <!-- Hidden; zoom level now shown in canvas-toolbar -->
+                </div>
+                <div id="editor-loading" class="editor-loading" style="display:none;">
+                    <span class="spinner"></span>
+                    <span>Applying effects...</span>
+                </div>
+            </div>
+
+            <!-- Settings Panel (right) -->
+            <div class="editor-panel">
+                <div class="panel-header">
+                    <span class="panel-title">Image Editor</span>
+                    <button type="button" class="btn-icon" onclick="closeEditor()" title="Close">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="panel-content">
+                    <!-- Metadata Grid -->
+                    <div class="meta-grid">
+                        <div class="meta-item">
+                            <span class="meta-label">Seed</span>
+                            <span class="meta-value" id="editor-seed">&mdash;</span>
+                        </div>
+                        <div class="meta-item">
+                            <span class="meta-label">Size</span>
+                            <span class="meta-value" id="editor-size">&mdash;</span>
+                        </div>
+                        <div class="meta-item">
+                            <span class="meta-label">Model</span>
+                            <span class="meta-value" id="editor-model">&mdash;</span>
+                        </div>
+                        <div class="meta-item">
+                            <span class="meta-label">Type</span>
+                            <span class="meta-value" id="editor-type">&mdash;</span>
+                        </div>
+                    </div>
+
+                    <!-- Geometry Section -->
+                    <div class="tool-section">
+                        <span class="section-title">Geometry</span>
+                        <!-- Upscale -->
+                        <div class="tool-card">
+                            <div class="card-header">
+                                <span class="card-label">Upscale</span>
+                                <label class="effect-toggle"><input type="checkbox" id="ed-upscale" onchange="onEffectToggle()"><span class="effect-toggle-slider"></span></label>
+                            </div>
+                            <div class="card-body">
+                                <div class="effect-slider-row" id="ed-upscale-sliders" style="display:none;">
+                                    <span class="effect-slider-label">Factor</span>
+                                    <input type="range" class="effect-slider" id="ed-upscale-factor" min="1.5" max="4" step="0.5" value="2" oninput="this.nextElementSibling.textContent=this.value+'x'">
+                                    <span class="effect-slider-value">2x</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Filters & Effects Section -->
+                    <div class="tool-section">
+                        <span class="section-title">Filters &amp; Effects</span>
+
+                        <!-- Sharpening -->
+                        <div class="tool-card">
+                            <div class="card-header">
+                                <span class="card-label">Sharpening</span>
+                                <label class="effect-toggle"><input type="checkbox" id="ed-sharpen" onchange="onEffectToggle()"><span class="effect-toggle-slider"></span></label>
+                            </div>
+                            <div class="card-body">
+                                <div class="effect-slider-row" id="ed-sharpen-sliders" style="display:none;">
+                                    <span class="effect-slider-label">Intensity</span>
+                                    <input type="range" class="effect-slider" id="ed-sharpen-intensity" min="0" max="1" step="0.05" value="0.5" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">0.5</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Film Grain -->
+                        <div class="tool-card">
+                            <div class="card-header">
+                                <span class="card-label">Film Grain</span>
+                                <label class="effect-toggle"><input type="checkbox" id="ed-grain" onchange="onEffectToggle()"><span class="effect-toggle-slider"></span></label>
+                            </div>
+                            <div class="card-body">
+                                <div class="effect-slider-row" id="ed-grain-sliders" style="display:none;">
+                                    <span class="effect-slider-label">Intensity</span>
+                                    <input type="range" class="effect-slider" id="ed-grain-intensity" min="0" max="1" step="0.05" value="0.4" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">0.4</span>
+                                </div>
+                                <div class="effect-slider-row" id="ed-grain-size-row" style="display:none;">
+                                    <span class="effect-slider-label">Grain Size</span>
+                                    <input type="range" class="effect-slider" id="ed-grain-size" min="1" max="3" step="1" value="2" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">2</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Vignette -->
+                        <div class="tool-card">
+                            <div class="card-header">
+                                <span class="card-label">Vignette</span>
+                                <label class="effect-toggle"><input type="checkbox" id="ed-vignette" onchange="onEffectToggle()"><span class="effect-toggle-slider"></span></label>
+                            </div>
+                            <div class="card-body">
+                                <div class="effect-slider-row" id="ed-vignette-sliders" style="display:none;">
+                                    <span class="effect-slider-label">Intensity</span>
+                                    <input type="range" class="effect-slider" id="ed-vignette-intensity" min="0" max="1" step="0.05" value="0.5" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">0.5</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Chromatic Aberration -->
+                        <div class="tool-card">
+                            <div class="card-header">
+                                <span class="card-label">Chromatic Aberration</span>
+                                <label class="effect-toggle"><input type="checkbox" id="ed-chroma" onchange="onEffectToggle()"><span class="effect-toggle-slider"></span></label>
+                            </div>
+                            <div class="card-body">
+                                <div class="effect-slider-row" id="ed-chroma-red" style="display:none;">
+                                    <span class="effect-slider-label ca-label-red">Red</span>
+                                    <input type="range" class="effect-slider" id="ed-ca-red" min="-1" max="1" step="0.05" value="0.5" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">0.5</span>
+                                </div>
+                                <div class="effect-slider-row" id="ed-chroma-green" style="display:none;">
+                                    <span class="effect-slider-label ca-label-green">Green</span>
+                                    <input type="range" class="effect-slider" id="ed-ca-green" min="-1" max="1" step="0.05" value="0" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">0</span>
+                                </div>
+                                <div class="effect-slider-row" id="ed-chroma-blue" style="display:none;">
+                                    <span class="effect-slider-label ca-label-blue">Blue</span>
+                                    <input type="range" class="effect-slider" id="ed-ca-blue" min="-1" max="1" step="0.05" value="-0.5" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">-0.5</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Digital Noise -->
+                        <div class="tool-card">
+                            <div class="card-header">
+                                <span class="card-label">Digital Noise</span>
+                                <label class="effect-toggle"><input type="checkbox" id="ed-noise" onchange="onEffectToggle()"><span class="effect-toggle-slider"></span></label>
+                            </div>
+                            <div class="card-body">
+                                <div class="effect-slider-row" id="ed-noise-sliders" style="display:none;">
+                                    <span class="effect-slider-label">Intensity</span>
+                                    <input type="range" class="effect-slider" id="ed-noise-intensity" min="0" max="1" step="0.05" value="0.3" oninput="this.nextElementSibling.textContent=this.value">
+                                    <span class="effect-slider-value">0.3</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sticky Footer -->
+                <div class="panel-footer">
+                    <button type="button" class="btn btn-secondary btn-compare" id="editor-compare-btn" onmousedown="startCompare()" onmouseup="stopCompare()" onmouseleave="stopCompare()" ontouchstart="startCompare()" ontouchend="stopCompare()" style="display:none;">Hold to Compare</button>
+                    <div class="panel-footer-row">
+                        <a id="editor-download-btn" href="#" download class="btn btn-secondary btn-download">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Download
+                        </a>
+                        <button type="button" class="btn btn-secondary" onclick="previewEffects()">Preview</button>
+                        <button type="button" class="btn btn-primary" onclick="applyAndSave()">Apply &amp; Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GLightbox JS -->
+    <script src="https://cdn.jsdelivr.net/npm/glightbox/dist/js/glightbox.min.js"></script>
+    <script>
+        // ==========================================
+        // Navigation
+        // ==========================================
+        var currentPage = 'studio';
+
+        function navigateTo(page, event) {
+            if (event) event.preventDefault();
+
+            // Update nav active state
+            document.querySelectorAll('.header-nav .nav-link').forEach(function(link) {
+                link.classList.remove('active');
+            });
+            if (event && event.target) {
+                event.target.classList.add('active');
+            }
+
+            // Navigate to the page
+            if (page === 'studio') {
+                window.location.href = '/';
+            } else {
+                window.location.href = '/' + page;
+            }
+        }
+
+        // ==========================================
+        // Settings Modal
+        // ==========================================
+        function openSettingsModal() {
+            var modal = document.getElementById('settings-modal');
+            modal.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+            // Load settings content
+            htmx.ajax('GET', '/partials/settings', {target: '#settings-modal-body', swap: 'innerHTML'});
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'none';
+            document.body.style.overflow = '';
+        }
+
+        // ==========================================
+        // Utilities
+        // ==========================================
+
+        /** Normalise an image src (which may be a full URL) to a root-relative path. */
+        function normalizeImagePath(src) {
+            if (!src) return src;
+            // If it's a full URL like http://localhost:8055/outputs/..., extract the path
+            try {
+                var url = new URL(src, window.location.origin);
+                return url.pathname;
+            } catch(e) {
+                return src;
+            }
+        }
+
+        function showToast(message, type) {
+            type = type || 'success';
+            var toast = document.getElementById('app-toast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'app-toast';
+                toast.className = 'toast';
+                document.body.appendChild(toast);
+            }
+            toast.textContent = message;
+            toast.className = 'toast ' + type + ' show';
+            setTimeout(function() { toast.classList.remove('show'); }, 3000);
+        }
+
+        function updateRatingControl(control, value) {
+            if (!control) return;
+            control.dataset.rating = String(value || 0);
+            var stars = control.querySelectorAll('.rating-star');
+            stars.forEach(function(star) {
+                var starValue = parseInt(star.dataset.value || '0', 10);
+                if (starValue <= (value || 0)) {
+                    star.classList.add('active');
+                } else {
+                    star.classList.remove('active');
+                }
+            });
+        }
+
+        function updateMatchingRatingControls(selector, value) {
+            document.querySelectorAll(selector).forEach(function(control) {
+                updateRatingControl(control, value);
+            });
+        }
+
+        function updateMatchingFlags(selector, isActive) {
+            document.querySelectorAll(selector).forEach(function(btn) {
+                if (isActive) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+        }
+
+        document.addEventListener('click', function(e) {
+            var star = e.target.closest('.rating-star');
+            if (star) {
+                e.preventDefault();
+                e.stopPropagation();
+                var control = star.closest('.rating-control');
+                if (!control) return;
+                var ratingType = control.dataset.ratingType;
+                var imagePath = control.dataset.imagePath;
+                var promptHash = control.dataset.promptHash;
+                var value = parseInt(star.dataset.value || '0', 10);
+                var current = parseInt(control.dataset.rating || '0', 10);
+                if (value === current) value = 0;
+
+                var payload = {};
+                if (ratingType === 'image') {
+                    if (!imagePath) return;
+                    payload.image_path = imagePath;
+                    payload.image_rating = value;
+                } else if (ratingType === 'prompt') {
+                    if (!promptHash) {
+                        showToast('Prompt hash missing', 'error');
+                        return;
+                    }
+                    payload.image_path = imagePath;
+                    payload.prompt_hash = promptHash;
+                    payload.prompt_rating = value;
+                } else {
+                    return;
+                }
+
+                fetch('/api/gallery/ratings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                }).then(function(resp) {
+                    if (!resp.ok) throw new Error('Rating update failed');
+                    return resp.json();
+                }).then(function() {
+                    if (ratingType === 'image') {
+                        updateMatchingRatingControls('.rating-control[data-rating-type="image"][data-image-path="' + imagePath + '"]', value);
+                        // Show persistent rating badge on the overlay
+                        document.querySelectorAll('.rating-control[data-rating-type="image"][data-image-path="' + imagePath + '"]').forEach(function(ctrl) {
+                            var overlay = ctrl.closest('.rating-overlay');
+                            if (overlay) {
+                                if (value > 0) overlay.classList.add('has-rating');
+                                else overlay.classList.remove('has-rating');
+                            }
+                        });
+                    } else {
+                        updateMatchingRatingControls('.rating-control[data-rating-type="prompt"][data-prompt-hash="' + promptHash + '"]', value);
+                    }
+                }).catch(function(err) {
+                    showToast(err.message || 'Rating update failed', 'error');
+                });
+                return;
+            }
+
+            var flagBtn = e.target.closest('.rating-flag');
+            if (flagBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                var flag = flagBtn.dataset.flag;
+                var imagePathFlag = flagBtn.dataset.imagePath;
+                if (!flag || !imagePathFlag) return;
+                var isActive = flagBtn.classList.contains('active');
+                var newValue = !isActive;
+                var payloadFlag = { image_path: imagePathFlag };
+                payloadFlag[flag] = newValue;
+
+                fetch('/api/gallery/ratings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payloadFlag)
+                }).then(function(resp) {
+                    if (!resp.ok) throw new Error('Flag update failed');
+                    return resp.json();
+                }).then(function() {
+                    updateMatchingFlags('.rating-flag[data-flag="' + flag + '"][data-image-path="' + imagePathFlag + '"]', newValue);
+                    // Update persistent rating badge when favoriting
+                    if (flag === 'favorite') {
+                        document.querySelectorAll('.rating-flag[data-flag="favorite"][data-image-path="' + imagePathFlag + '"]').forEach(function(btn) {
+                            var overlay = btn.closest('.rating-overlay');
+                            if (overlay) {
+                                var hasStars = overlay.querySelector('.rating-control') && parseInt(overlay.querySelector('.rating-control').dataset.rating || '0') > 0;
+                                if (newValue || hasStars) overlay.classList.add('has-rating');
+                                else overlay.classList.remove('has-rating');
+                            }
+                        });
+                    }
+                }).catch(function(err) {
+                    showToast(err.message || 'Flag update failed', 'error');
+                });
+            }
+        });
+
+        function usePrompt(prompt) {
+            // Navigate to studio if not there
+            if (window.location.pathname !== '/') {
+                window.location.href = '/?prompt=' + encodeURIComponent(prompt);
+                return;
+            }
+            var textarea = document.getElementById('prompt');
+            if (textarea) {
+                textarea.value = prompt;
+                textarea.focus();
+                textarea.dispatchEvent(new Event('input', { bubbles: true }));
+                showToast('Prompt loaded');
+            }
+        }
+
+        // ==========================================
+        // Image Editor (global)
+        // ==========================================
+        var editorOriginalSrc = '';
+        var editorImagePath = '';
+
+        function openEditor(imageSrc, meta) {
+            meta = meta || {};
+            // Always normalise to a root-relative path for API calls
+            var normalised = normalizeImagePath(imageSrc);
+            editorOriginalSrc = normalised;
+            editorImagePath = normalised;
+            var modal = document.getElementById('image-editor-modal');
+            var img = document.getElementById('editor-image');
+            img.src = normalised;
+            img.style.display = '';
+            document.getElementById('editor-download-btn').href = normalised;
+            document.getElementById('editor-size').textContent = meta.size || '\u2014';
+            document.getElementById('editor-seed').textContent = meta.seed || '\u2014';
+            document.getElementById('editor-model').textContent = meta.model || '\u2014';
+            document.getElementById('editor-type').textContent = meta.type || '\u2014';
+            // Update dimensions display in canvas toolbar
+            document.getElementById('editor-dimensions-display').textContent = meta.size || '\u2014';
+            modal.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+            // Reset all toggles
+            ['upscale','sharpen','grain','vignette','chroma','noise'].forEach(function(id) {
+                var cb = document.getElementById('ed-' + id);
+                if (cb) cb.checked = false;
+            });
+            onEffectToggle();
+            // Reset zoom/pan
+            resetEditorZoom();
+            // Reset comparison
+            comparisonActive = false;
+            comparisonPreviewSrc = '';
+            var comparison = document.getElementById('editor-comparison');
+            if (comparison) comparison.style.display = 'none';
+            var compareBtn = document.getElementById('editor-compare-btn');
+            if (compareBtn) { compareBtn.style.display = 'none'; compareBtn.textContent = 'Hold to Compare'; }
+            // Init zoom/pan event listeners
+            initEditorZoomPan();
+            // Load filmstrip
+            loadFilmstrip();
+        }
+
+        // ==========================================
+        // Filmstrip
+        // ==========================================
+        var filmstripLoaded = false;
+
+        async function loadFilmstrip() {
+            if (filmstripLoaded) return;
+            try {
+                var resp = await fetch('/api/gallery/images');
+                var images = await resp.json();
+                var list = document.getElementById('filmstrip-list');
+                list.innerHTML = images.map(function(img) {
+                    var label = img.prompt ? img.prompt.substring(0, 40) : img.filename;
+                    return '<div class="filmstrip-thumb" data-src="' + img.path + '" title="' + (img.prompt || img.filename).replace(/"/g, '&quot;') + '">' +
+                        '<div class="filmstrip-thumb-img-wrap">' +
+                            '<img class="filmstrip-thumb-img" src="' + img.path + '" alt="" loading="lazy">' +
+                        '</div>' +
+                        '<span class="filmstrip-thumb-label">' + label.replace(/</g, '&lt;') + '</span>' +
+                    '</div>';
+                }).join('');
+                // Show count
+                var countEl = document.getElementById('filmstrip-count');
+                if (countEl) countEl.textContent = images.length + ' images';
+                // Attach click handlers
+                list.querySelectorAll('.filmstrip-thumb').forEach(function(btn, idx) {
+                    btn.addEventListener('click', function() {
+                        var imgData = images[idx];
+                        loadEditorImage(imgData.path, imgData);
+                        // Highlight active
+                        list.querySelectorAll('.filmstrip-thumb').forEach(function(t) { t.classList.remove('active'); });
+                        btn.classList.add('active');
+                    });
+                });
+                filmstripLoaded = true;
+                // Highlight current image if it matches
+                highlightCurrentFilmstrip();
+            } catch(e) {
+                console.error('Failed to load filmstrip:', e);
+            }
+        }
+
+        function loadEditorImage(src, meta) {
+            meta = meta || {};
+            var normalised = normalizeImagePath(src);
+            editorOriginalSrc = normalised;
+            editorImagePath = normalised;
+            document.getElementById('editor-image').src = normalised;
+            document.getElementById('editor-download-btn').href = normalised;
+            document.getElementById('editor-size').textContent = meta.size || '\u2014';
+            document.getElementById('editor-seed').textContent = meta.seed || '\u2014';
+            document.getElementById('editor-model').textContent = meta.model || '\u2014';
+            document.getElementById('editor-type').textContent = meta.type || '\u2014';
+            document.getElementById('editor-dimensions-display').textContent = meta.size || '\u2014';
+            // Reset zoom and effects
+            resetEditorZoom();
+            // Reset all toggles
+            ['upscale','sharpen','grain','vignette','chroma','noise'].forEach(function(id) {
+                var cb = document.getElementById('ed-' + id);
+                if (cb) cb.checked = false;
+            });
+            onEffectToggle();
+            // Reset comparison
+            comparisonActive = false;
+            comparisonPreviewSrc = '';
+            var comparison = document.getElementById('editor-comparison');
+            if (comparison) comparison.style.display = 'none';
+            var compareBtn = document.getElementById('editor-compare-btn');
+            if (compareBtn) { compareBtn.style.display = 'none'; compareBtn.textContent = 'Hold to Compare'; }
+        }
+
+        function highlightCurrentFilmstrip() {
+            var list = document.getElementById('filmstrip-list');
+            if (!list) return;
+            list.querySelectorAll('.filmstrip-thumb').forEach(function(btn) {
+                var thumbSrc = btn.getAttribute('data-src');
+                btn.classList.toggle('active', thumbSrc === editorOriginalSrc);
+            });
+        }
+
+        function toggleFilmstrip() {
+            document.getElementById('editor-filmstrip').classList.toggle('collapsed');
+        }
+
+        function setFilmstripColumns(n) {
+            var strip = document.getElementById('editor-filmstrip');
+            strip.setAttribute('data-cols', n);
+            // Update active button
+            document.querySelectorAll('.filmstrip-col-btn').forEach(function(btn) {
+                btn.classList.toggle('active', parseInt(btn.getAttribute('data-cols')) === n);
+            });
+        }
+
+        // Hold-to-compare pattern
+        function startCompare() {
+            if (!comparisonPreviewSrc) return;
+            // Show original image temporarily
+            document.getElementById('editor-image').src = editorOriginalSrc;
+        }
+        function stopCompare() {
+            if (!comparisonPreviewSrc) return;
+            // Restore preview
+            document.getElementById('editor-image').src = comparisonPreviewSrc;
+        }
+
+        function closeEditor() {
+            document.getElementById('image-editor-modal').style.display = 'none';
+            document.body.style.overflow = '';
+            var img = document.getElementById('editor-image');
+            img.src = editorOriginalSrc;
+            img.style.display = '';
+            // Reset zoom
+            resetEditorZoom();
+            // Reset comparison
+            comparisonActive = false;
+            comparisonPreviewSrc = '';
+            var comparison = document.getElementById('editor-comparison');
+            if (comparison) comparison.style.display = 'none';
+            var compareBtn = document.getElementById('editor-compare-btn');
+            if (compareBtn) { compareBtn.style.display = 'none'; compareBtn.textContent = 'Hold to Compare'; }
+        }
+
+        function onEffectToggle() {
+            var toggles = {
+                'ed-upscale': ['ed-upscale-sliders'],
+                'ed-sharpen': ['ed-sharpen-sliders'],
+                'ed-grain': ['ed-grain-sliders', 'ed-grain-size-row'],
+                'ed-vignette': ['ed-vignette-sliders'],
+                'ed-chroma': ['ed-chroma-red', 'ed-chroma-green', 'ed-chroma-blue'],
+                'ed-noise': ['ed-noise-sliders'],
+            };
+            for (var cbId in toggles) {
+                var checked = document.getElementById(cbId).checked;
+                toggles[cbId].forEach(function(sid) {
+                    var el = document.getElementById(sid);
+                    if (el) el.style.display = checked ? 'flex' : 'none';
+                });
+            }
+        }
+
+        function buildPostProcessConfig() {
+            return {
+                upscale_enabled: document.getElementById('ed-upscale').checked,
+                upscale_factor: parseFloat(document.getElementById('ed-upscale-factor').value),
+                sharpen_enabled: document.getElementById('ed-sharpen').checked,
+                sharpen_intensity: parseFloat(document.getElementById('ed-sharpen-intensity').value),
+                grain_enabled: document.getElementById('ed-grain').checked,
+                grain_intensity: parseFloat(document.getElementById('ed-grain-intensity').value),
+                grain_size: parseInt(document.getElementById('ed-grain-size').value),
+                vignette_enabled: document.getElementById('ed-vignette').checked,
+                vignette_intensity: parseFloat(document.getElementById('ed-vignette-intensity').value),
+                chromatic_aberration_enabled: document.getElementById('ed-chroma').checked,
+                ca_red_shift: parseFloat(document.getElementById('ed-ca-red').value),
+                ca_green_shift: parseFloat(document.getElementById('ed-ca-green').value),
+                ca_blue_shift: parseFloat(document.getElementById('ed-ca-blue').value),
+                noise_enabled: document.getElementById('ed-noise').checked,
+                noise_intensity: parseFloat(document.getElementById('ed-noise-intensity').value),
+            };
+        }
+
+        async function previewEffects() {
+            var config = buildPostProcessConfig();
+            // Check if any effects are enabled
+            var anyEnabled = config.upscale_enabled || config.sharpen_enabled ||
+                config.grain_enabled || config.vignette_enabled ||
+                config.chromatic_aberration_enabled || config.noise_enabled;
+            if (!anyEnabled) {
+                showToast('Enable at least one effect to preview', 'error');
+                return;
+            }
+            var loading = document.getElementById('editor-loading');
+            loading.style.display = 'flex';
+            // Exit comparison mode if active
+            if (comparisonActive) {
+                comparisonActive = false;
+                var comp = document.getElementById('editor-comparison');
+                if (comp) comp.style.display = 'none';
+                document.getElementById('editor-image').style.display = '';
+                var cBtn = document.getElementById('editor-compare-btn');
+                if (cBtn) cBtn.textContent = 'Hold to Compare';
+            }
+            try {
+                console.log('Preview: sending to /api/post-process', { image_path: editorOriginalSrc, config: config });
+                var resp = await fetch('/api/post-process', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ image_path: editorOriginalSrc, config: config, preview: true })
+                });
+                var data = await resp.json().catch(function() { return {}; });
+                if (!resp.ok) {
+                    throw new Error(data.error || 'Post-processing failed (' + resp.status + ')');
+                }
+                console.log('Preview: result', data);
+                var resultUrl = data.result_path + '?t=' + Date.now();
+                comparisonPreviewSrc = resultUrl;
+                document.getElementById('editor-image').src = resultUrl;
+                // Show compare button
+                var compareBtn = document.getElementById('editor-compare-btn');
+                if (compareBtn) compareBtn.style.display = '';
+                showToast('Preview applied');
+            } catch(e) {
+                console.error('Preview error:', e);
+                showToast('Preview failed: ' + e.message, 'error');
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        async function applyAndSave() {
+            var config = buildPostProcessConfig();
+            var loading = document.getElementById('editor-loading');
+            loading.style.display = 'flex';
+            try {
+                var resp = await fetch('/api/post-process', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ image_path: editorOriginalSrc, config: config, preview: false })
+                });
+                if (!resp.ok) {
+                    var errData = await resp.json().catch(function() { return {}; });
+                    throw new Error(errData.error || 'Post-processing failed (' + resp.status + ')');
+                }
+                var data = await resp.json();
+                var resultPath = data.result_path;
+                document.getElementById('editor-image').src = resultPath + '?t=' + Date.now();
+                document.getElementById('editor-download-btn').href = resultPath;
+                // editorOriginalSrc stays unchanged — always the original generation
+                showToast('Effects applied and saved');
+            } catch(e) {
+                console.error('Apply error:', e);
+                showToast('Apply failed: ' + e.message, 'error');
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                // Close settings modal first if open
+                var settingsModal = document.getElementById('settings-modal');
+                if (settingsModal && settingsModal.style.display !== 'none') {
+                    closeSettingsModal();
+                    return;
+                }
+                closeEditor();
+            }
+        });
+
+        // ==========================================
+        // Editor Zoom & Pan
+        // ==========================================
+        var editorZoom = 1;
+        var editorPanX = 0;
+        var editorPanY = 0;
+        var editorDragging = false;
+        var editorDragStartX = 0;
+        var editorDragStartY = 0;
+        var editorLastPinchDist = 0;
+        var editorZoomPanInited = false;
+
+        function updateEditorTransform() {
+            var img = document.getElementById('editor-image');
+            if (!img) return;
+            img.style.transform = 'translate(' + editorPanX + 'px, ' + editorPanY + 'px) scale(' + editorZoom + ')';
+            var panel = document.getElementById('editor-image-panel');
+            if (panel) panel.style.cursor = editorZoom > 1.01 ? 'grab' : '';
+        }
+
+        function updateZoomIndicator() {
+            var indicator = document.getElementById('editor-zoom-indicator');
+            var level = document.getElementById('editor-zoom-level');
+            if (!indicator || !level) return;
+            level.textContent = Math.round(editorZoom * 100) + '%';
+            indicator.classList.toggle('zoomed', editorZoom > 1.01);
+        }
+
+        function resetEditorZoom() {
+            editorZoom = 1;
+            editorPanX = 0;
+            editorPanY = 0;
+            updateEditorTransform();
+            updateZoomIndicator();
+        }
+
+        function getTouchDist(touches) {
+            var dx = touches[0].clientX - touches[1].clientX;
+            var dy = touches[0].clientY - touches[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function initEditorZoomPan() {
+            if (editorZoomPanInited) return;
+            editorZoomPanInited = true;
+            var panel = document.getElementById('editor-image-panel');
+            if (!panel) return;
+
+            // Mouse wheel zoom
+            panel.addEventListener('wheel', function(e) {
+                e.preventDefault();
+                var factor = e.deltaY < 0 ? 1.12 : 0.89;
+                var newZoom = Math.max(0.5, Math.min(8, editorZoom * factor));
+                editorZoom = newZoom;
+                if (editorZoom < 1.05 && editorZoom > 0.95) {
+                    editorZoom = 1; editorPanX = 0; editorPanY = 0;
+                }
+                updateEditorTransform();
+                updateZoomIndicator();
+            }, { passive: false });
+
+            // Mouse drag for pan
+            panel.addEventListener('mousedown', function(e) {
+                if (e.button !== 0 || editorZoom <= 1.01) return;
+                editorDragging = true;
+                editorDragStartX = e.clientX - editorPanX;
+                editorDragStartY = e.clientY - editorPanY;
+                panel.style.cursor = 'grabbing';
+                e.preventDefault();
+            });
+            window.addEventListener('mousemove', function(e) {
+                if (!editorDragging) return;
+                editorPanX = e.clientX - editorDragStartX;
+                editorPanY = e.clientY - editorDragStartY;
+                updateEditorTransform();
+            });
+            window.addEventListener('mouseup', function() {
+                if (editorDragging) {
+                    editorDragging = false;
+                    var p = document.getElementById('editor-image-panel');
+                    if (p) p.style.cursor = editorZoom > 1.01 ? 'grab' : '';
+                }
+            });
+
+            // Double-click: toggle between 1x and 2x zoom
+            panel.addEventListener('dblclick', function(e) {
+                if (editorZoom > 1.01) {
+                    resetEditorZoom();
+                } else {
+                    editorZoom = 2.5;
+                    var rect = panel.getBoundingClientRect();
+                    var cx = e.clientX - rect.left - rect.width / 2;
+                    var cy = e.clientY - rect.top - rect.height / 2;
+                    editorPanX = -cx * 0.6;
+                    editorPanY = -cy * 0.6;
+                    updateEditorTransform();
+                    updateZoomIndicator();
+                }
+            });
+
+            // Touch: pinch-to-zoom + single-finger pan
+            panel.addEventListener('touchstart', function(e) {
+                if (e.touches.length === 2) {
+                    e.preventDefault();
+                    editorLastPinchDist = getTouchDist(e.touches);
+                } else if (e.touches.length === 1 && editorZoom > 1.01) {
+                    editorDragging = true;
+                    editorDragStartX = e.touches[0].clientX - editorPanX;
+                    editorDragStartY = e.touches[0].clientY - editorPanY;
+                }
+            }, { passive: false });
+
+            panel.addEventListener('touchmove', function(e) {
+                if (e.touches.length === 2) {
+                    e.preventDefault();
+                    var dist = getTouchDist(e.touches);
+                    if (editorLastPinchDist > 0) {
+                        var scale = dist / editorLastPinchDist;
+                        editorZoom = Math.max(0.5, Math.min(8, editorZoom * scale));
+                    }
+                    editorLastPinchDist = dist;
+                    updateEditorTransform();
+                    updateZoomIndicator();
+                } else if (e.touches.length === 1 && editorDragging) {
+                    e.preventDefault();
+                    editorPanX = e.touches[0].clientX - editorDragStartX;
+                    editorPanY = e.touches[0].clientY - editorDragStartY;
+                    updateEditorTransform();
+                }
+            }, { passive: false });
+
+            panel.addEventListener('touchend', function() {
+                editorDragging = false;
+                editorLastPinchDist = 0;
+                if (editorZoom < 1.05 && editorZoom > 0.95) {
+                    editorZoom = 1; editorPanX = 0; editorPanY = 0;
+                    updateEditorTransform(); updateZoomIndicator();
+                }
+            });
+        }
+
+        // ==========================================
+        // Before/After Comparison
+        // ==========================================
+        var comparisonActive = false;
+        var comparisonPreviewSrc = '';
+        var comparisonSliderDragging = false;
+        var comparisonInited = false;
+
+        function toggleComparison() {
+            var comparison = document.getElementById('editor-comparison');
+            var img = document.getElementById('editor-image');
+            var btn = document.getElementById('editor-compare-btn');
+            if (!comparison || !comparisonPreviewSrc) return;
+
+            comparisonActive = !comparisonActive;
+            if (comparisonActive) {
+                var afterImg = document.getElementById('comparison-after');
+                var beforeImg = document.getElementById('comparison-before');
+                afterImg.src = comparisonPreviewSrc;
+                beforeImg.src = editorOriginalSrc;
+                comparison.style.display = 'flex';
+                img.style.display = 'none';
+                btn.textContent = 'Single View';
+                setComparisonPosition(50);
+                if (!comparisonInited) { initComparisonDrag(); comparisonInited = true; }
+            } else {
+                comparison.style.display = 'none';
+                img.style.display = '';
+                btn.textContent = 'Hold to Compare';
+            }
+        }
+
+        function setComparisonPosition(pct) {
+            var beforeImg = document.getElementById('comparison-before');
+            var handle = document.getElementById('comparison-handle');
+            var labelL = document.querySelector('.comparison-label-left');
+            var labelR = document.querySelector('.comparison-label-right');
+            if (!beforeImg || !handle) return;
+            pct = Math.max(2, Math.min(98, pct));
+            beforeImg.style.clipPath = 'inset(0 ' + (100 - pct) + '% 0 0)';
+            handle.style.left = pct + '%';
+            if (labelL) labelL.style.opacity = pct > 15 ? '1' : '0';
+            if (labelR) labelR.style.opacity = pct < 85 ? '1' : '0';
+        }
+
+        function initComparisonDrag() {
+            var handle = document.getElementById('comparison-handle');
+            var comp = document.getElementById('editor-comparison');
+            if (!handle || !comp) return;
+
+            function onMove(clientX) {
+                var rect = comp.getBoundingClientRect();
+                var pct = ((clientX - rect.left) / rect.width) * 100;
+                setComparisonPosition(pct);
+            }
+
+            handle.addEventListener('mousedown', function(e) { e.preventDefault(); comparisonSliderDragging = true; });
+            comp.addEventListener('mousedown', function(e) { onMove(e.clientX); comparisonSliderDragging = true; });
+            window.addEventListener('mousemove', function(e) { if (comparisonSliderDragging) onMove(e.clientX); });
+            window.addEventListener('mouseup', function() { comparisonSliderDragging = false; });
+
+            // Touch support
+            handle.addEventListener('touchstart', function(e) { e.preventDefault(); comparisonSliderDragging = true; }, { passive: false });
+            comp.addEventListener('touchstart', function(e) {
+                if (e.touches.length === 1) { onMove(e.touches[0].clientX); comparisonSliderDragging = true; }
+            });
+            comp.addEventListener('touchmove', function(e) {
+                if (comparisonSliderDragging && e.touches.length === 1) {
+                    e.preventDefault(); onMove(e.touches[0].clientX);
+                }
+            }, { passive: false });
+            comp.addEventListener('touchend', function() { comparisonSliderDragging = false; });
+        }
+
+        // ==========================================
+        // GLightbox with Edit button
+        // ==========================================
+        var lightbox = GLightbox({
+            touchNavigation: true,
+            loop: true,
+            autoplayVideos: false,
+            zoomable: true,
+            draggable: true,
+            moreText: '',
+            moreLength: 9999,
+        });
+
+        var lightboxDescriptionBySrc = {};
+
+        function buildLightboxDescriptionMap() {
+            lightboxDescriptionBySrc = {};
+            document.querySelectorAll('a.glightbox[data-description]').forEach(function(link) {
+                var href = link.getAttribute('href');
+                if (!href) return;
+                var key = normalizeImagePath(href);
+                lightboxDescriptionBySrc[key] = {
+                    html: link.getAttribute('data-description'),
+                    originalImage: link.getAttribute('data-original-image'),
+                    enhancedImage: link.getAttribute('data-enhanced-image')
+                };
+            });
+        }
+
+        function getCurrentLightboxDescription() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return null;
+            var slide = container.querySelector('.gslide.current');
+            if (!slide) return null;
+            return slide.querySelector('.gslide-description');
+        }
+
+        function getCurrentLightboxToggleButton() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return null;
+            var slide = container.querySelector('.gslide.current');
+            if (!slide) return null;
+            return slide.querySelector('.lightbox-details-toggle-btn');
+        }
+
+        function setLightboxDetailsOpen(isOpen) {
+            var desc = getCurrentLightboxDescription();
+            if (!desc) return;
+            if (isOpen) desc.classList.add('is-open');
+            else desc.classList.remove('is-open');
+            var btn = getCurrentLightboxToggleButton();
+            if (btn) {
+                btn.setAttribute('data-open', isOpen ? 'true' : 'false');
+                btn.textContent = isOpen ? 'Hide details' : 'Show details';
+            }
+            scheduleLightboxDetailsPosition();
+        }
+
+        function toggleLightboxDetails() {
+            var desc = getCurrentLightboxDescription();
+            if (!desc) return;
+            var isOpen = desc.classList.contains('is-open');
+            setLightboxDetailsOpen(!isOpen);
+        }
+
+        var lightboxDetailsPositionFrame = null;
+
+        function scheduleLightboxDetailsPosition() {
+            if (lightboxDetailsPositionFrame) {
+                cancelAnimationFrame(lightboxDetailsPositionFrame);
+            }
+            lightboxDetailsPositionFrame = requestAnimationFrame(function() {
+                lightboxDetailsPositionFrame = null;
+                positionLightboxDetailsCard();
+            });
+        }
+
+        function hydrateCurrentLightboxDescription() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return;
+            var slide = container.querySelector('.gslide.current');
+            if (!slide) return;
+            var desc = slide.querySelector('.gslide-description');
+            if (!desc) return;
+            var img = slide.querySelector('.gslide-media img');
+            if (!img) return;
+            var src = normalizeImagePath(img.getAttribute('src') || img.src);
+            var data = lightboxDescriptionBySrc[src];
+            if (!data || !data.html) return;
+            var inner = desc.querySelector('.gdesc-inner');
+            if (inner) {
+                inner.innerHTML = data.html;
+            } else {
+                desc.innerHTML = data.html;
+            }
+        }
+
+        function injectLightboxCompareButton() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return;
+
+            // Remove existing compare button (will re-add if needed for current slide)
+            var existing = container.querySelector('.glightbox-compare-btn');
+            if (existing) existing.remove();
+
+            // Get current slide image to check if it's an enhanced image
+            var slide = container.querySelector('.gslide.current');
+            if (!slide) return;
+            var img = slide.querySelector('.gslide-media img');
+            if (!img) return;
+            var src = normalizeImagePath(img.getAttribute('src') || img.src);
+            var data = lightboxDescriptionBySrc[src];
+
+            // Only show compare button for enhanced images
+            if (!data || !data.originalImage || !data.enhancedImage) return;
+
+            var btn = document.createElement('button');
+            btn.className = 'glightbox-compare-btn';
+            btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+                '<rect x="3" y="3" width="18" height="18" rx="2"/>' +
+                '<line x1="12" y1="3" x2="12" y2="21"/>' +
+                '<path d="M9 8l-3 4 3 4"/>' +
+                '<path d="M15 8l3 4-3 4"/>' +
+                '</svg> Compare';
+            btn.title = 'Compare with Original';
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                openCompareSlider(data.enhancedImage, data.originalImage);
+            });
+            container.appendChild(btn);
+        }
+
+        function positionLightboxDetailsCard() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return;
+            var slide = container.querySelector('.gslide.current');
+            if (!slide) return;
+            var desc = slide.querySelector('.gslide-description');
+            var media = slide.querySelector('.gslide-media');
+            var inner = slide.querySelector('.gslide-inner-content');
+            if (!desc || !media || !inner) return;
+
+            if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) {
+                desc.style.top = '';
+                desc.style.bottom = '';
+                desc.style.left = '';
+                return;
+            }
+
+            var img = media.querySelector('img');
+            if (img && !img.complete) {
+                img.addEventListener('load', positionLightboxDetailsCard, { once: true });
+            }
+
+            var innerRect = inner.getBoundingClientRect();
+            var mediaRect = media.getBoundingClientRect();
+            if (!innerRect.height || !mediaRect.height) return;
+
+            var offset = 12;
+            var padding = 16;
+            var desiredTop = mediaRect.bottom - innerRect.top + offset;
+            var maxTop = innerRect.height - desc.offsetHeight - padding;
+            var finalTop = Math.min(desiredTop, Math.max(padding, maxTop));
+
+            desc.style.top = finalTop + 'px';
+            desc.style.left = '50%';
+            desc.style.bottom = 'auto';
+        }
+
+        function injectLightboxDetailsToggleButton() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return;
+            var slide = container.querySelector('.gslide.current');
+            if (!slide) return;
+            var media = slide.querySelector('.gslide-media');
+            if (!media) return;
+            if (media.querySelector('.lightbox-details-toggle-btn')) return;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lightbox-details-toggle-btn';
+            btn.textContent = 'Show details';
+            btn.setAttribute('data-open', 'false');
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleLightboxDetails();
+            });
+            media.appendChild(btn);
+        }
+
+        function injectLightboxZoomHint() {
+            if (!window.matchMedia || !window.matchMedia('(hover: none)').matches) return;
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return;
+            var existing = container.querySelector('.lightbox-zoom-hint');
+            if (existing) return;
+            var hint = document.createElement('div');
+            hint.className = 'lightbox-zoom-hint';
+            hint.textContent = 'Pinch to zoom';
+            container.appendChild(hint);
+            requestAnimationFrame(function() {
+                hint.classList.add('is-visible');
+            });
+            setTimeout(function() {
+                hint.classList.remove('is-visible');
+                setTimeout(function() {
+                    if (hint && hint.parentNode) hint.parentNode.removeChild(hint);
+                }, 300);
+            }, 2400);
+        }
+
+        function injectLightboxEditButton() {
+            var container = document.querySelector('.glightbox-container');
+            if (!container) return;
+            if (container.querySelector('.glightbox-edit-btn')) return;
+            var btn = document.createElement('button');
+            btn.className = 'glightbox-edit-btn';
+            btn.innerHTML = 'Edit';
+            btn.title = 'Open in Post-Processing Editor';
+            btn.addEventListener('click', function() {
+                var slide = container.querySelector('.gslide.current img');
+                if (slide) {
+                    var src = normalizeImagePath(slide.src);
+                    // Try to extract metadata from lightbox description
+                    var meta = {};
+                    var desc = container.querySelector('.gslide.current .gslide-description');
+                    if (desc) {
+                        var infoRows = desc.querySelectorAll('.info-row');
+                        infoRows.forEach(function(row) {
+                            var label = row.querySelector('.info-label');
+                            var value = row.querySelector('.info-label + *');
+                            if (label && value) {
+                                var key = label.textContent.trim().toLowerCase();
+                                var val = value.textContent.trim();
+                                if (key === 'size') meta.size = val;
+                                else if (key === 'seed') meta.seed = val;
+                                else if (key === 'model') meta.model = val;
+                                else if (key === 'type') meta.type = val;
+                            }
+                        });
+                    }
+                    lightbox.close();
+                    openEditor(src, meta);
+                }
+            });
+            container.appendChild(btn);
+        }
+
+        lightbox.on('open', function() {
+            injectLightboxEditButton();
+            injectLightboxDetailsToggleButton();
+            injectLightboxCompareButton();
+            setLightboxDetailsOpen(false);
+            hydrateCurrentLightboxDescription();
+            scheduleLightboxDetailsPosition();
+            injectLightboxZoomHint();
+        });
+        lightbox.on('slide_changed', function() {
+            injectLightboxDetailsToggleButton();
+            injectLightboxCompareButton();
+            setLightboxDetailsOpen(false);
+            hydrateCurrentLightboxDescription();
+            scheduleLightboxDetailsPosition();
+            injectLightboxZoomHint();
+        });
+
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('.lightbox-card-close')) {
+                e.preventDefault();
+                e.stopPropagation();
+                setLightboxDetailsOpen(false);
+            }
+        });
+
+        window.addEventListener('resize', function() {
+            scheduleLightboxDetailsPosition();
+        });
+
+        // Re-initialize after HTMX swaps
+        document.body.addEventListener('htmx:afterSwap', function() {
+            buildLightboxDescriptionMap();
+            lightbox.reload();
+        });
+
+        buildLightboxDescriptionMap();
+    </script>
+
+    <!-- Image Comparison Slider Modal -->
+    {% include 'components/compare_slider_modal.html' %}
+</body>
+</html>

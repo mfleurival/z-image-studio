@@ -1,0 +1,39 @@
+{# Active Jobs Panel Content - Used for both SSR and HTMX updates #}
+{% if active_jobs %}
+{% for job in active_jobs %}
+<div class="job-item" data-status="{{ job.status.value }}" data-job-id="{{ job.id }}">
+    <div class="job-item-header">
+        <span class="job-prompt">{{ (job.prompt or job.original_prompt or '')[:80] }}{% if (job.prompt or job.original_prompt or '')|length > 80 %}...{% endif %}</span>
+        <div class="job-badges">
+            <span class="device-badge {% if job.generator.value == 'remote' %}device-remote{% else %}device-local{% endif %}">
+                {% if job.generator.value == 'remote' %}
+                    {{ job.metadata.get('remote_device_name', 'Remote').split('(')[0].strip() }}
+                {% else %}
+                    Local (M4)
+                {% endif %}
+            </span>
+            <span class="status-badge status-{{ job.status.value }}">{{ job.status.value|upper }}</span>
+            <button class="cancel-btn"
+                hx-post="/api/jobs/{{ job.id }}/cancel"
+                hx-target="closest .job-item"
+                hx-swap="outerHTML"
+                onclick="event.stopPropagation()">Cancel</button>
+        </div>
+    </div>
+    <div class="job-item-details">
+        <span class="detail-badge model-badge">{{ job.metadata.get('model', 'z-image-turbo')|upper|replace('-', ' ') }}</span>
+        <span class="detail-badge size-badge">{{ job.width }}x{{ job.height }}</span>
+        <span class="detail-badge count-badge">{{ job.num_outputs }} img{% if job.num_outputs > 1 %}s{% endif %}</span>
+    </div>
+    <div class="job-progress">
+        <div class="progress-bar-mini">
+            <div class="progress-fill" style="width: {% if job.status.value == 'processing' %}50{% elif job.status.value == 'queued' %}10{% else %}5{% endif %}%"></div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state-mini">
+    <span>No active jobs</span>
+</div>
+{% endif %}
