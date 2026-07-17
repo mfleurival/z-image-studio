@@ -101,24 +101,29 @@
     transform: rotate(180deg);
 }
 
-/* Grid list */
+/* Tile list. Flex-wrap, NOT grid: a grid's auto row track ignores the tile's
+   aspect-ratio height (the track stayed ~28px), so square tiles overlapped the
+   row below. In flex-wrap each line grows to the item height, so squares stack. */
 .filmstrip-list {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 10px;
-    display: grid;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
     gap: 8px;
-    align-content: start;
     scrollbar-width: thin;
     scrollbar-color: var(--color-border) transparent;
-    /* Default 2-col grid */
-    grid-template-columns: repeat(2, 1fr);
 }
 
-.editor-filmstrip[data-cols="1"] .filmstrip-list { grid-template-columns: 1fr; gap: 10px; }
-.editor-filmstrip[data-cols="2"] .filmstrip-list { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.editor-filmstrip[data-cols="3"] .filmstrip-list { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* Column count = tile width; gap matches so N tiles fill the row exactly. */
+.editor-filmstrip[data-cols="1"] .filmstrip-list { gap: 10px; }
+.editor-filmstrip[data-cols="2"] .filmstrip-list { gap: 8px; }
+.editor-filmstrip[data-cols="3"] .filmstrip-list { gap: 6px; }
+.editor-filmstrip[data-cols="1"] .filmstrip-thumb { width: 100%; }
+.editor-filmstrip[data-cols="2"] .filmstrip-thumb { width: calc(50% - 4px); }
+.editor-filmstrip[data-cols="3"] .filmstrip-thumb { width: calc(33.333% - 4px); }
 
 .filmstrip-list::-webkit-scrollbar {
     width: 6px;
@@ -137,10 +142,15 @@
     background: var(--color-border-focus);
 }
 
-/* Thumbnail card */
+/* Thumbnail card. The tile's aspect ratio lives HERE, on the grid item itself —
+   an aspect-ratio on the item feeds the auto grid row, so the row is sized and
+   the image fills a real square. A width-derived height on an INNER box (the old
+   `padding-bottom:100%` hack, or aspect-ratio on the wrap) never sizes a 1fr-
+   column grid row, which collapsed every tile to a ~28px sliver. */
 .filmstrip-thumb {
-    display: flex;
-    flex-direction: column;
+    display: block;
+    position: relative;
+    aspect-ratio: 1 / 1;
     text-align: left;
     border-radius: var(--radius-md);
     border: 2px solid transparent;
@@ -149,7 +159,7 @@
     padding: 0;
     overflow: hidden;
     transition: all var(--transition-fast);
-    width: 100%;
+    width: calc(50% - 4px); /* default 2-col; overridden per data-cols */
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
@@ -165,11 +175,12 @@
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25), 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-/* Image wrapper with fixed aspect ratio - THE FIX */
+/* Image fills the tile; the tile (.filmstrip-thumb) carries the aspect ratio. */
 .filmstrip-thumb-img-wrap {
-    position: relative;
+    position: absolute;
+    inset: 0;
     width: 100%;
-    padding-bottom: 100%; /* 1:1 aspect ratio via padding trick */
+    height: 100%;
     overflow: hidden;
     background: var(--color-bg);
     /* Subtle loading placeholder */
@@ -235,29 +246,31 @@
     display: none;
 }
 
-/* Label below thumbnail */
+/* Caption overlaid on the image bottom, with a scrim so it reads over any image */
 .filmstrip-thumb-label {
-    display: block;
-    padding: 8px 10px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 14px 8px 5px;
     font-size: 0.7rem;
-    color: var(--color-text-muted);
+    color: #fff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     line-height: 1.3;
-    background: var(--color-bg-input);
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
-    min-height: 28px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.5) 55%, transparent 100%);
 }
 
 .filmstrip-thumb.active .filmstrip-thumb-label {
-    color: var(--color-text);
-    background: rgba(99, 102, 241, 0.1);
+    color: #fff;
+    background: linear-gradient(to top, rgba(79, 70, 229, 0.92) 0%, rgba(79, 70, 229, 0.4) 55%, transparent 100%);
 }
 
-/* 1-column mode: landscape layout */
-.editor-filmstrip[data-cols="1"] .filmstrip-thumb-img-wrap {
-    padding-bottom: 66.67%; /* 3:2 aspect ratio for single column */
+/* 1-column mode: wider landscape tiles (ratio on the tile itself) */
+.editor-filmstrip[data-cols="1"] .filmstrip-thumb {
+    aspect-ratio: 3 / 2;
 }
 
 /* 3-column mode: smaller labels */
