@@ -41,8 +41,12 @@ import base64
 import torch
 
 # Configuration
-HOST = "127.0.0.1"  # Localhost only for security
-PORT = 8056
+# Bind address. Defaults to localhost-only for safety. To use this machine as a
+# dedicated generation device for a Studio on another host, set ENGINE_HOST — bind
+# it to your Tailscale interface (recommended) or 0.0.0.0 on a trusted LAN only.
+#   export ENGINE_HOST=0.0.0.0
+HOST = os.environ.get("ENGINE_HOST", "127.0.0.1")
+PORT = int(os.environ.get("ENGINE_PORT", "8056"))
 # Where generated images are written. Set ENGINE_OUTPUT_DIR to the SAME host folder
 # you map to /outputs in the Studio's docker-compose.yml so both see the same files.
 _OUTPUT_BASE = Path(os.environ.get("ENGINE_OUTPUT_DIR", "./outputs")).expanduser().resolve()

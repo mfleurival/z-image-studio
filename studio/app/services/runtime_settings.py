@@ -9,12 +9,17 @@ import json
 import logging
 import tempfile
 import threading
+import uuid
 from pathlib import Path
+from typing import Optional
 from urllib.parse import urlparse
 
 from ..config import settings as app_settings
 
 logger = logging.getLogger(__name__)
+
+# Valid device types (this public copy only supports HTTP API engines)
+DEVICE_TYPES = ["http"]
 
 SETTINGS_FILE = Path("/data/settings.json")
 # Fallback for local development (outside Docker)
@@ -117,6 +122,7 @@ class RuntimeSettings:
                 "lmstudio_url": self._settings.get(
                     "lmstudio_url", app_settings.LMSTUDIO_API_BASE
                 ),
+                "devices": self._settings.get("devices", []),
             }
 
     def update(self, **kwargs) -> None:
@@ -126,6 +132,125 @@ class RuntimeSettings:
                 if value is not None:
                     self._settings[key] = value
             self._save()
+
+    # ── Device Management ────────────────────────────────────────────
+
+    def get_devices(self) -> list[dict]:
+        """Get all configured devices."""
+        with self._lock:
+            return self._settings.get("devices", [])
+
+    def get_device(self, device_id: str) -> Optional[dict]:
+        """Get a device by ID."""
+        with self._lock:
+            for device in self._settings.get("devices", []):
+                if device.get("id") == device_id:
+                    return device
+            return None
+
+    def add_device(self, device: dict) -> dict:
+        """
+        Add a new device.
+
+        Args:
+            device: Device configuration dict with keys:
+                - name: Display name (required)
+                - type: "http" (required)
+                - hostname: Hostname or IP
+                - port: Generator port number (default 8056)
+                - control_port: Control agent port (default 8421)
+                - enabled: Whether device is active (default True)
+
+        Returns:
+            The created device with generated ID
+        """
+        device_type = device.get("type", "http")
+        if device_type not in DEVICE_TYPES:
+            raise ValueError(f"Invalid device type: {device_type}. Must be one of {DEVICE_TYPES}")
+
+        if not device.get("name"):
+            raise ValueError("Device name is required")
+
+        with self._lock:
+            devices = self._settings.get("devices", [])
+
+            # Generate unique ID
+            device_id = str(uuid.uuid4())[:8]
+            while any(d.get("id") == device_id for d in devices):
+                device_id = str(uuid.uuid4())[:8]
+
+            new_device = {
+                "id": device_id,
+                "name": device["name"],
+                "type": device_type,
+                "hostname": device.get("hostname", ""),
+                "port": device.get("port", 8056),
+                "control_port": device.get("control_port", 8421),  # Control agent port
+                "enabled": device.get("enabled", True),
+            }
+
+            devices.append(new_device)
+            self._settings["devices"] = devices
+            self._save()
+            return new_device
+
+    def update_device(self, device_id: str, updates: dict) -> Optional[dict]:
+        """
+        Update an existing device.
+
+        Args:
+            device_id: The device ID to update
+            updates: Dict of fields to update
+
+        Returns:
+            The updated device, or None if not found
+        """
+        with self._lock:
+            devices = self._settings.get("devices", [])
+            for i, device in enumerate(devices):
+                if device.get("id") == device_id:
+                    # Validate type if being updated
+                    if "type" in updates and updates["type"] not in DEVICE_TYPES:
+                        raise ValueError(f"Invalid device type: {updates['type']}")
+
+                    # Update allowed fields
+                    allowed_fields = ["name", "type", "hostname", "port", "control_port", "enabled"]
+                    for field in allowed_fields:
+                        if field in updates:
+                            device[field] = updates[field]
+
+                    devices[i] = device
+                    self._settings["devices"] = devices
+                    self._save()
+                    return device
+            return None
+
+    def remove_device(self, device_id: str) -> bool:
+        """
+        Remove a device by ID.
+
+        Returns:
+            True if device was removed, False if not found
+        """
+        with self._lock:
+            devices = self._settings.get("devices", [])
+            original_len = len(devices)
+            devices = [d for d in devices if d.get("id") != device_id]
+
+            if len(devices) < original_len:
+                self._settings["devices"] = devices
+                self._save()
+                return True
+            return False
+
+    def get_enabled_devices(self, device_type: Optional[str] = None) -> list[dict]:
+        """Get all enabled devices, optionally filtered by type."""
+        with self._lock:
+            devices = self._settings.get("devices", [])
+            enabled = [d for d in devices if d.get("enabled", True)]
+            if device_type:
+                enabled = [d for d in enabled if d.get("type") == device_type]
+            return enabled
 
 
 # Module-level singleton

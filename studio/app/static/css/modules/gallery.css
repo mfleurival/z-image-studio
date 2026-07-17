@@ -151,8 +151,12 @@
 }
 
 
-.gallery-delete-btn { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 6px; border: none; background: rgba(0, 0, 0, 0.6); color: #ccc; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s, background 0.15s, color 0.15s; z-index: 2; backdrop-filter: blur(4px); }
-.gallery-item:hover .gallery-delete-btn { opacity: 1; }
+.gallery-delete-btn { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 6px; border: none; background: rgba(0, 0, 0, 0.6); color: #ccc; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.15s, background 0.15s, color 0.15s; z-index: 2; backdrop-filter: blur(4px); }
+/* Only interactive once actually visible — an invisible (opacity:0) button must
+   not swallow taps, which caused accidental deletes when tapping the sticky
+   pagination footer over the last row on mobile. */
+.gallery-item:hover .gallery-delete-btn,
+.gallery-item:focus-within .gallery-delete-btn { opacity: 1; pointer-events: auto; }
 .gallery-delete-btn:hover { background: rgba(220, 38, 38, 0.85); color: #fff; }
 .gallery-item.deleting { opacity: 0.4; pointer-events: none; transform: scale(0.95); transition: opacity 0.3s, transform 0.3s; }
 
@@ -200,6 +204,12 @@
 
 @media (max-width: 768px) {
     .gallery-image-wrapper .rating-overlay {
+        display: none;
+    }
+    /* No hover on touch, so the delete button can't be safely revealed/aimed —
+       remove it from mobile entirely (matches the hidden rating controls) so a
+       tap near the sticky pagination footer can never trigger a delete. */
+    .gallery-delete-btn {
         display: none;
     }
 }
@@ -393,6 +403,9 @@
         bottom: 0;
         background: var(--color-bg-panel);
         border-top: 1px solid var(--color-border);
+        /* Sit above the masonry tiles (z-index:2) so pagination taps hit the
+           footer, not an image control underlapping it. */
+        z-index: 20;
     }
 
     .pagination-info, .per-page-selector {

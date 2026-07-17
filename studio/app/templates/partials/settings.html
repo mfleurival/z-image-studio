@@ -115,6 +115,120 @@
         <div id="local-service-result" style="display: none;"></div>
     </div>
 
+    <!-- Remote Devices -->
+    <div class="settings-section">
+        <h3 class="settings-section-title">Remote Devices</h3>
+        <p class="settings-description">
+            Configure other Macs running the generation engine, reachable by host:port over
+            your LAN or Tailscale. The Studio sends the prompt over HTTP, polls for progress,
+            and downloads the finished PNG — no shared folder required.
+        </p>
+
+        <!-- Device List -->
+        <div id="device-list" class="device-list">
+            {% for device in current_settings.devices %}
+            <div class="device-card" data-device-id="{{ device.id }}">
+                <div class="device-header">
+                    <div class="device-info">
+                        <span class="device-name">{{ device.name }}</span>
+                        <span class="device-type-badge {{ device.type }}">{{ device.type }}</span>
+                        {% if not device.enabled %}
+                        <span class="device-disabled-badge">disabled</span>
+                        {% endif %}
+                    </div>
+                    <div class="device-actions">
+                        <button type="button" class="btn-icon" onclick="testDevice('{{ device.id }}')" title="Test connection">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                            </svg>
+                        </button>
+                        <button type="button" class="btn-icon" onclick="editDevice('{{ device.id }}')" title="Edit">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                            </svg>
+                        </button>
+                        <button type="button" class="btn-icon btn-danger" onclick="deleteDevice('{{ device.id }}')" title="Delete">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="device-details">
+                    <span>{{ device.hostname }}:{{ device.port }}</span>
+                </div>
+                <div class="device-service-controls" id="device-service-{{ device.id }}">
+                    <div class="service-status">
+                        <span class="status-indicator" id="service-indicator-{{ device.id }}"></span>
+                        <span class="status-text" id="service-status-text-{{ device.id }}">Checking...</span>
+                    </div>
+                    <div class="service-buttons">
+                        <button type="button" class="btn-sm btn-success" onclick="startService('{{ device.id }}')" id="btn-start-{{ device.id }}" title="Start generator">
+                            Start
+                        </button>
+                        <button type="button" class="btn-sm btn-warning" onclick="restartService('{{ device.id }}')" id="btn-restart-{{ device.id }}" title="Restart generator">
+                            Restart
+                        </button>
+                        <button type="button" class="btn-sm btn-danger" onclick="stopService('{{ device.id }}')" id="btn-stop-{{ device.id }}" title="Stop generator">
+                            Stop
+                        </button>
+                    </div>
+                </div>
+                <div class="device-test-result" id="device-test-{{ device.id }}" style="display: none;"></div>
+            </div>
+            {% else %}
+            <div class="no-devices" id="no-devices-msg">
+                <p>No devices configured yet. Add a device below to enable remote image generation.</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Add Device Form -->
+        <div class="add-device-section">
+            <button type="button" class="btn btn-secondary" onclick="toggleAddDeviceForm()" id="add-device-toggle">
+                + Add Device
+            </button>
+
+            <div id="add-device-form" class="add-device-form" style="display: none;">
+                <h4>Add New Device</h4>
+
+                <div class="form-group">
+                    <label class="form-label" for="device-name">Device Name</label>
+                    <input type="text" id="device-name" class="form-input" placeholder="e.g., my-macbook">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="device-hostname">Hostname / IP</label>
+                    <input type="text" id="device-hostname" class="form-input" placeholder="e.g., 192.168.1.50">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="device-port">Generator Port</label>
+                    <input type="number" id="device-port" class="form-input" value="8056" placeholder="8056">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="device-control-port">Control Agent Port</label>
+                    <input type="number" id="device-control-port" class="form-input" value="8421" placeholder="8421">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <input type="checkbox" id="device-enabled" checked>
+                        Enable this device
+                    </label>
+                </div>
+
+                <div class="add-device-actions">
+                    <button type="button" class="btn btn-secondary" onclick="toggleAddDeviceForm()">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveNewDevice()">Add Device</button>
+                </div>
+
+                <div id="add-device-result" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- Gallery Maintenance -->
     <div class="settings-section">
         <h3 class="settings-section-title">Gallery Maintenance</h3>
@@ -134,6 +248,50 @@
         </div>
 
         <div id="scan-images-result" style="display: none;"></div>
+    </div>
+</div>
+
+<!-- Edit Device Modal (nested inside settings modal) -->
+<div id="edit-device-modal" class="modal" style="display: none;">
+    <div class="modal-overlay" onclick="closeEditModal()"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Edit Device</h3>
+            <button type="button" class="btn-icon" onclick="closeEditModal()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="edit-device-id">
+            <div class="form-group">
+                <label class="form-label" for="edit-device-name">Device Name</label>
+                <input type="text" id="edit-device-name" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit-device-hostname">Hostname / IP</label>
+                <input type="text" id="edit-device-hostname" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit-device-port">Generator Port</label>
+                <input type="number" id="edit-device-port" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit-device-control-port">Control Agent Port</label>
+                <input type="number" id="edit-device-control-port" class="form-input">
+            </div>
+            <div class="form-group">
+                <label class="form-label">
+                    <input type="checkbox" id="edit-device-enabled">
+                    Enable this device
+                </label>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+            <button type="button" class="btn btn-primary" onclick="saveEditedDevice()">Save Changes</button>
+        </div>
     </div>
 </div>
 
@@ -363,6 +521,221 @@
         }
     }
 
+    // ── Remote Device Management ────────────────────────────────────────
+
+    // Store devices data for editing / service status
+    var devicesData = {{ current_settings.devices | tojson | safe }};
+
+    function toggleAddDeviceForm() {
+        var form = document.getElementById('add-device-form');
+        var btn = document.getElementById('add-device-toggle');
+        if (form.style.display === 'none') { form.style.display = 'block'; btn.style.display = 'none'; }
+        else { form.style.display = 'none'; btn.style.display = 'block'; }
+    }
+
+    async function saveNewDevice() {
+        var device = {
+            name: document.getElementById('device-name').value.trim(),
+            type: 'http',
+            hostname: document.getElementById('device-hostname').value.trim(),
+            port: parseInt(document.getElementById('device-port').value) || 8056,
+            control_port: parseInt(document.getElementById('device-control-port').value) || 8421,
+            enabled: document.getElementById('device-enabled').checked
+        };
+        if (!device.name) { showSettingsResult(document.getElementById('add-device-result'), 'error', 'Please enter a device name'); return; }
+        try {
+            var resp = await fetch('/api/settings/devices', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(device) });
+            var data = await resp.json();
+            if (data.status === 'created') { showToast('Device added'); htmx.ajax('GET', '/partials/settings', {target: '#settings-modal-body', swap: 'innerHTML'}); }
+            else { showSettingsResult(document.getElementById('add-device-result'), 'error', data.message || 'Failed to add device'); }
+        } catch (e) { showSettingsResult(document.getElementById('add-device-result'), 'error', 'Failed: ' + e.message); }
+    }
+
+    async function testDevice(deviceId) {
+        var resultDiv = document.getElementById('device-test-' + deviceId);
+        resultDiv.innerHTML = '<div class="test-result-box">Testing...</div>'; resultDiv.style.display = 'block';
+        try {
+            var resp = await fetch('/api/settings/devices/' + deviceId + '/test', { method: 'POST' });
+            var data = await resp.json();
+            var type = data.status === 'ok' ? 'success' : (data.status === 'warning' ? 'warning' : 'error');
+            showSettingsResult(resultDiv, type, '<div class="result-title">' + escapeSettingsHtml(data.status) + '</div><div>' + escapeSettingsHtml(data.message) + '</div>');
+        } catch (e) { showSettingsResult(resultDiv, 'error', '<div class="result-title">Test failed</div><div>' + escapeSettingsHtml(e.message) + '</div>'); }
+    }
+
+    function editDevice(deviceId) {
+        var device = devicesData.find(function(d) { return d.id === deviceId; });
+        if (!device) return;
+        document.getElementById('edit-device-id').value = device.id;
+        document.getElementById('edit-device-name').value = device.name || '';
+        document.getElementById('edit-device-hostname').value = device.hostname || '';
+        document.getElementById('edit-device-port').value = device.port || 8056;
+        document.getElementById('edit-device-control-port').value = device.control_port || 8421;
+        document.getElementById('edit-device-enabled').checked = device.enabled !== false;
+        document.getElementById('edit-device-modal').style.display = 'flex';
+    }
+
+    function closeEditModal() { document.getElementById('edit-device-modal').style.display = 'none'; }
+
+    async function saveEditedDevice() {
+        var deviceId = document.getElementById('edit-device-id').value;
+        var updates = {
+            name: document.getElementById('edit-device-name').value.trim(),
+            type: 'http',
+            hostname: document.getElementById('edit-device-hostname').value.trim(),
+            port: parseInt(document.getElementById('edit-device-port').value) || 8056,
+            control_port: parseInt(document.getElementById('edit-device-control-port').value) || 8421,
+            enabled: document.getElementById('edit-device-enabled').checked
+        };
+        try {
+            var resp = await fetch('/api/settings/devices/' + deviceId, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updates) });
+            var data = await resp.json();
+            if (data.status === 'updated') { showToast('Device updated'); closeEditModal(); htmx.ajax('GET', '/partials/settings', {target: '#settings-modal-body', swap: 'innerHTML'}); }
+            else { alert(data.message || 'Failed to update device'); }
+        } catch (e) { alert('Failed: ' + e.message); }
+    }
+
+    async function deleteDevice(deviceId) {
+        if (!confirm('Delete this device?')) return;
+        try {
+            var resp = await fetch('/api/settings/devices/' + deviceId, { method: 'DELETE' });
+            var data = await resp.json();
+            if (data.status === 'deleted') { showToast('Device deleted'); htmx.ajax('GET', '/partials/settings', {target: '#settings-modal-body', swap: 'innerHTML'}); }
+            else { alert(data.message || 'Failed to delete device'); }
+        } catch (e) { alert('Failed: ' + e.message); }
+    }
+
+    // ── Device Service Control ──────────────────────────────────────────
+
+    function getDeviceName(deviceId) {
+        var device = devicesData.find(function(d) { return d.id === deviceId; });
+        return device ? device.name : deviceId;
+    }
+
+    function formatUptime(seconds) {
+        if (seconds < 60) return seconds + 's';
+        if (seconds < 3600) return Math.floor(seconds / 60) + 'm';
+        return Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
+    }
+
+    async function checkServiceStatus(deviceId) {
+        var indicator = document.getElementById('service-indicator-' + deviceId);
+        var statusText = document.getElementById('service-status-text-' + deviceId);
+        var btnStart = document.getElementById('btn-start-' + deviceId);
+        var btnStop = document.getElementById('btn-stop-' + deviceId);
+        var btnRestart = document.getElementById('btn-restart-' + deviceId);
+
+        if (!indicator) return;
+
+        indicator.className = 'status-indicator checking';
+        statusText.textContent = 'Checking...';
+
+        try {
+            var resp = await fetch('/api/devices/' + deviceId + '/service/status');
+            var data = await resp.json();
+
+            if (data.generator && data.generator.running) {
+                indicator.className = 'status-indicator running';
+                var uptime = data.generator.uptime_seconds;
+                var uptimeStr = uptime ? ' (' + formatUptime(uptime) + ')' : '';
+                statusText.textContent = 'Generator running' + uptimeStr;
+                btnStart.disabled = true;
+                btnStop.disabled = false;
+                btnRestart.disabled = false;
+            } else if (data.control_agent === 'running') {
+                indicator.className = 'status-indicator stopped';
+                statusText.textContent = 'Generator stopped';
+                btnStart.disabled = false;
+                btnStop.disabled = true;
+                btnRestart.disabled = true;
+            } else {
+                indicator.className = 'status-indicator offline';
+                statusText.textContent = 'Control agent unreachable';
+                btnStart.disabled = true;
+                btnStop.disabled = true;
+                btnRestart.disabled = true;
+            }
+        } catch (e) {
+            indicator.className = 'status-indicator offline';
+            statusText.textContent = 'Connection error';
+            btnStart.disabled = true;
+            btnStop.disabled = true;
+            btnRestart.disabled = true;
+        }
+    }
+
+    async function startService(deviceId) {
+        var btn = document.getElementById('btn-start-' + deviceId);
+        var statusText = document.getElementById('service-status-text-' + deviceId);
+        btn.disabled = true;
+        statusText.textContent = 'Starting...';
+        try {
+            var resp = await fetch('/api/devices/' + deviceId + '/service/start', { method: 'POST' });
+            var data = await resp.json();
+            if (data.success) {
+                showToast('Generator started on ' + getDeviceName(deviceId));
+                setTimeout(function() { checkServiceStatus(deviceId); }, 2000);
+            } else {
+                showToast('Failed to start: ' + (data.message || 'Unknown error'), 'error');
+                checkServiceStatus(deviceId);
+            }
+        } catch (e) {
+            showToast('Failed to start service: ' + e.message, 'error');
+            checkServiceStatus(deviceId);
+        }
+    }
+
+    async function stopService(deviceId) {
+        var btn = document.getElementById('btn-stop-' + deviceId);
+        var statusText = document.getElementById('service-status-text-' + deviceId);
+        btn.disabled = true;
+        statusText.textContent = 'Stopping...';
+        try {
+            var resp = await fetch('/api/devices/' + deviceId + '/service/stop', { method: 'POST' });
+            var data = await resp.json();
+            if (data.success) {
+                showToast('Generator stopped on ' + getDeviceName(deviceId));
+                setTimeout(function() { checkServiceStatus(deviceId); }, 1000);
+            } else {
+                showToast('Failed to stop: ' + (data.message || 'Unknown error'), 'error');
+                checkServiceStatus(deviceId);
+            }
+        } catch (e) {
+            showToast('Failed to stop service: ' + e.message, 'error');
+            checkServiceStatus(deviceId);
+        }
+    }
+
+    async function restartService(deviceId) {
+        var btn = document.getElementById('btn-restart-' + deviceId);
+        var statusText = document.getElementById('service-status-text-' + deviceId);
+        btn.disabled = true;
+        statusText.textContent = 'Restarting...';
+        try {
+            var resp = await fetch('/api/devices/' + deviceId + '/service/restart', { method: 'POST' });
+            var data = await resp.json();
+            if (data.success) {
+                showToast('Generator restarted on ' + getDeviceName(deviceId));
+                setTimeout(function() { checkServiceStatus(deviceId); }, 2000);
+            } else {
+                showToast('Failed to restart: ' + (data.message || 'Unknown error'), 'error');
+                checkServiceStatus(deviceId);
+            }
+        } catch (e) {
+            showToast('Failed to restart service: ' + e.message, 'error');
+            checkServiceStatus(deviceId);
+        }
+    }
+
+    // Check service status for all HTTP devices on load
+    function initServiceStatus() {
+        devicesData.forEach(function(device) {
+            if (device.type === 'http') {
+                checkServiceStatus(device.id);
+            }
+        });
+    }
+
     // Initialize
     initLocalServiceStatus();
+    initServiceStatus();
 </script>

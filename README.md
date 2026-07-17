@@ -18,6 +18,8 @@ leaving your machine.
   (or optionally Google Gemini)
 - **Gallery + prompt history** — every generation is saved and searchable (SQLite)
 - **Rate and compare** — keep the keepers, find them later
+- **Dedicated devices** — offload generation to a second Mac (or a fleet) over the
+  network so your main machine stays light — see [docs/REMOTE-DEVICES.md](docs/REMOTE-DEVICES.md)
 
 ## How it fits together
 
@@ -80,6 +82,14 @@ http://your-mac-name.tailnet-name.ts.net:8055
 
 Your Mac keeps generating at home; you drive it from anywhere.
 
+## Offload to a dedicated device
+
+Running a lot of generations, or want your main desktop to stay responsive? Point
+the Studio at the engine running on a **second Apple-Silicon Mac** and jobs run
+there instead — reachable over Tailscale, results downloaded back to your gallery
+automatically. Register several devices and the Studio can round-robin across them.
+Full walkthrough: [docs/REMOTE-DEVICES.md](docs/REMOTE-DEVICES.md).
+
 ## Configuration
 
 All optional — see [`studio/.env.example`](studio/.env.example):
@@ -91,6 +101,8 @@ All optional — see [`studio/.env.example`](studio/.env.example):
 | `LMSTUDIO_API_BASE` | LM Studio server for prompt enhance | `http://host.docker.internal:1234` |
 | `GEMINI_API_KEY` | Cloud prompt-enhance (optional) | *(unset — stays local)* |
 | `ENGINE_OUTPUT_DIR` | Engine's copy of `OUTPUT_DIR` (native side) | `./outputs` |
+| `ENGINE_HOST` | Engine bind address; set to a Tailscale IP to use as a remote device | `127.0.0.1` |
+| `ENGINE_PORT` | Engine listen port | `8056` |
 
 ## License
 

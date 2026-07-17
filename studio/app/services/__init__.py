@@ -49,14 +49,24 @@ from .runtime_settings import (
     get_runtime_settings,
 )
 
-from .generation_tasks import (
+from .device_distribution import (
+    DeviceDistributionService,
+    DeviceTarget,
     GenerationTask,
+    get_device_distribution_service,
     get_local_generation_queue,
+    get_remote_http_generation_queue,
+    get_generation_queue,
+)
+
+from .generation_tasks import (
     poll_for_completion,
     run_local_txt2img_task,
     run_zimage_base_task,
     run_local_img2img_task,
     run_img2img_base_task,
+    run_remote_http_task,
+    run_remote_img2img_task,
 )
 
 from .database import (
@@ -108,14 +118,23 @@ __all__ = [
     "RuntimeSettings",
     "get_runtime_settings",
 
-    # Generation Tasks + local queue
+    # Device Distribution + queues
+    "DeviceDistributionService",
+    "DeviceTarget",
     "GenerationTask",
+    "get_device_distribution_service",
     "get_local_generation_queue",
+    "get_remote_http_generation_queue",
+    "get_generation_queue",
+
+    # Generation Tasks
     "poll_for_completion",
     "run_local_txt2img_task",
     "run_zimage_base_task",
     "run_local_img2img_task",
     "run_img2img_base_task",
+    "run_remote_http_task",
+    "run_remote_img2img_task",
 
     # Database
     "DatabaseService",

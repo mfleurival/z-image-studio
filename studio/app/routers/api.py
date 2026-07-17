@@ -16,14 +16,18 @@ from ..services import (
     EnhancementMode, preprocess_image, get_image_dimensions, calculate_output_dimensions,
     JobStatus as ServiceJobStatus,
     get_runtime_settings,
-    # Local generation queue
+    # Device distribution + generation queues
     get_local_generation_queue,
+    get_remote_http_generation_queue,
+    get_device_distribution_service,
     GenerationTask,
     # Generation Tasks
     run_local_txt2img_task,
     run_zimage_base_task,
     run_local_img2img_task,
     run_img2img_base_task,
+    run_remote_http_task,
+    run_remote_img2img_task,
     get_ratings_store,
     hash_prompt,
 )
@@ -46,6 +50,7 @@ async def _db():
 
 # Worker state tracking for diagnostics
 _local_worker_state = {"active_job": None, "status": "idle", "jobs_completed": 0}
+_remote_http_worker_state = {"active_job": None, "status": "idle", "jobs_completed": 0}
 
 async def local_generation_worker():
     """Process local (M4) generation tasks one at a time, in queue order."""
@@ -98,6 +103,57 @@ async def local_generation_worker():
             logger.exception(e)
             await asyncio.sleep(1)
 
+async def remote_http_generation_worker():
+    """Process remote HTTP generation tasks one at a time, in queue order."""
+    global _remote_http_worker_state
+    queue = get_remote_http_generation_queue()
+    logger.info("=" * 60)
+    logger.info("REMOTE HTTP GENERATION QUEUE WORKER STARTED")
+    logger.info(f"Queue initialized: {queue is not None}, initial size: {queue.qsize()}")
+    logger.info("=" * 60)
+
+    _remote_http_worker_state["status"] = "waiting"
+    tasks_processed = 0
+    while True:
+        try:
+            _remote_http_worker_state["status"] = "waiting"
+            _remote_http_worker_state["active_job"] = None
+            logger.debug(f"[REMOTE HTTP] Worker waiting for task... (processed so far: {tasks_processed})")
+            task: GenerationTask = await queue.get()
+            tasks_processed += 1
+            _remote_http_worker_state["status"] = "processing"
+            _remote_http_worker_state["active_job"] = task.job_id
+            logger.info("=" * 40)
+            logger.info(f"[REMOTE HTTP] WORKER: Picked up job {task.job_id}")
+            logger.info(f"  - Task function: {task.task_fn.__name__}")
+            logger.info(f"  - Queue size after pickup: {queue.qsize()}")
+            logger.info(f"  - Total tasks processed: {tasks_processed}")
+            logger.info("=" * 40)
+
+            try:
+                logger.info(f"[REMOTE HTTP] WORKER: Starting execution for job {task.job_id}")
+                await task.task_fn(**task.kwargs)
+                logger.info(f"[REMOTE HTTP] WORKER: Completed job {task.job_id} successfully")
+                _remote_http_worker_state["jobs_completed"] += 1
+            except Exception as e:
+                logger.exception(f"[REMOTE HTTP] WORKER: Task failed for job {task.job_id}: {e}")
+                # Update job status to failed
+                try:
+                    await (await _db()).update_job(task.job_id, status=ServiceJobStatus.FAILED, error=str(e))
+                except Exception as update_err:
+                    logger.error(f"[REMOTE HTTP] WORKER: Failed to update job status: {update_err}")
+            finally:
+                queue.task_done()
+                logger.info(f"[REMOTE HTTP] WORKER: Marked job {task.job_id} as done in queue")
+        except asyncio.CancelledError:
+            _remote_http_worker_state["status"] = "stopped"
+            logger.info("[REMOTE HTTP] WORKER: Generation queue worker shutting down (cancelled)")
+            break
+        except Exception as e:
+            logger.error(f"[REMOTE HTTP] WORKER: Unexpected error in queue worker: {e}")
+            logger.exception(e)
+            await asyncio.sleep(1)
+
 # Legacy worker function for backwards compatibility
 async def generation_worker():
     """Legacy function - starts local worker for backwards compatibility."""
@@ -135,12 +191,24 @@ async def get_diagnostics():
                 "queue_size": get_local_generation_queue().qsize(),
                 "device": "local",
             },
+            "remote_http": {
+                "status": _remote_http_worker_state["status"],
+                "active_job": _remote_http_worker_state["active_job"],
+                "jobs_completed": _remote_http_worker_state["jobs_completed"],
+                "queue_size": get_remote_http_generation_queue().qsize(),
+                "device": "remote_http",
+            },
         },
         "queue": {
             "local": {
                 "size": get_local_generation_queue().qsize(),
                 "initialized": get_local_generation_queue() is not None,
                 "device": "local",
+            },
+            "remote_http": {
+                "size": get_remote_http_generation_queue().qsize(),
+                "initialized": get_remote_http_generation_queue() is not None,
+                "device": "remote_http",
             },
             # Legacy field for backwards compatibility
             "size": get_local_generation_queue().qsize(),
@@ -447,13 +515,35 @@ async def generate_image(
 
     jobs_created = []
 
+    # Get device distribution service for routing (this Mac / auto / remote-only / specific device)
+    device_service = get_device_distribution_service()
+    target = "local"  # last-selected target, used for the response partial label
+
     for ratio in aspect_ratios_list:
+        # Use device distribution service to select a device for this job
+        device_target = device_service.select_device(target_device)
+        target = device_target.target_type
+        remote_device_id = device_target.device_id
+
+        logger.info(f"Selected device: {target}" + (f" ({remote_device_id})" if remote_device_id else ""))
+
         # Look up resolution using the full ratio key (including _md/_sm/_xs/_2k suffix)
-        resolution = settings.M4_ASPECT_RATIOS.get(ratio, (1024, 1024))
+        if target == "local":
+            resolution = settings.M4_ASPECT_RATIOS.get(ratio, (1024, 1024))
+        else:
+            resolution = settings.M2_ASPECT_RATIOS.get(ratio, (1024, 1024))
         width, height = resolution
 
         # Clean ratio for display/metadata (strip size suffixes)
         clean_ratio = ratio.replace("_hr", "").replace("_md", "").replace("_sm", "").replace("_xs", "").replace("_2k", "")
+
+        # Create job metadata
+        job_metadata = {"model": model}
+        if remote_device_id:
+            job_metadata["remote_device_id"] = remote_device_id
+            device = get_runtime_settings().get_device(remote_device_id)
+            if device:
+                job_metadata["remote_device_name"] = device.get("name", "Unknown")
 
         # Create job
         from ..services import CreateJobRequest, GeneratorType
@@ -464,37 +554,58 @@ async def generate_image(
             seed=seed_int,
             num_outputs=num_outputs,
             aspect_ratio=clean_ratio,
-            generator=GeneratorType.LOCAL,
+            generator=GeneratorType.LOCAL if target == "local" else GeneratorType.REMOTE,
             batch_id=batch_id,
-            metadata={"model": model},
+            metadata=job_metadata,
         )
         job = await (await _db()).create_job(job_request)
         jobs_created.append(job)
-        logger.info(f"Created job {job.id} ({ratio} -> {width}x{height})" + (f" in batch {batch_id}" if batch_id else ""))
+        logger.info(f"Created job {job.id} ({ratio} -> {width}x{height}) for target {target}" + (f" (device: {remote_device_id})" if remote_device_id else "") + (f" in batch {batch_id}" if batch_id else ""))
 
-        # Dispatch to the local generation queue
+        # Dispatch to the appropriate queue using the device distribution service
         await (await _db()).update_job(job.id, status=ServiceJobStatus.QUEUED)
-        if "base" in model.lower():
-            # Z-Image Base: supports CFG and negative prompts, 28+ steps
-            await get_local_generation_queue().put(GenerationTask(
-                job_id=job.id,
-                task_fn=run_zimage_base_task,
-                kwargs=dict(
-                    job_id=job.id, prompt=prompt, width=width, height=height,
-                    seed=seed_int, num_outputs=num_outputs, filename=filename,
-                    negative_prompt=negative_prompt, steps=steps, guidance_scale=guidance_scale
+        if device_target.is_local:
+            if "base" in model.lower():
+                # Z-Image Base: supports CFG and negative prompts, 28+ steps
+                await device_service.enqueue_task(
+                    job_id=job.id,
+                    task_fn=run_zimage_base_task,
+                    kwargs=dict(
+                        job_id=job.id, prompt=prompt, width=width, height=height,
+                        seed=seed_int, num_outputs=num_outputs, filename=filename,
+                        negative_prompt=negative_prompt, steps=steps, guidance_scale=guidance_scale
+                    ),
+                    device_target=device_target,
                 )
-            ))
-        else:
-            # Z-Image Turbo (default): fast generation
-            await get_local_generation_queue().put(GenerationTask(
-                job_id=job.id,
-                task_fn=run_local_txt2img_task,
-                kwargs=dict(
-                    job_id=job.id, prompt=prompt, width=width, height=height,
-                    seed=seed_int, num_outputs=num_outputs, filename=filename
+            else:
+                # Z-Image Turbo (default): fast generation
+                await device_service.enqueue_task(
+                    job_id=job.id,
+                    task_fn=run_local_txt2img_task,
+                    kwargs=dict(
+                        job_id=job.id, prompt=prompt, width=width, height=height,
+                        seed=seed_int, num_outputs=num_outputs, filename=filename
+                    ),
+                    device_target=device_target,
                 )
-            ))
+        elif device_target.is_remote_http and remote_device_id:
+            # Remote HTTP engine (a second Mac reachable over LAN/Tailscale)
+            await device_service.enqueue_task(
+                job_id=job.id,
+                task_fn=run_remote_http_task,
+                kwargs=dict(
+                    job_id=job.id,
+                    device_id=remote_device_id,
+                    prompt=prompt,
+                    width=width,
+                    height=height,
+                    seed=seed_int,
+                    num_outputs=num_outputs,
+                    model=model,
+                    filename=filename
+                ),
+                device_target=device_target,
+            )
 
     # Return HTML partial for HTMX with detailed progress
     from fastapi.responses import HTMLResponse
@@ -543,7 +654,7 @@ async def generate_image(
                     <span class="model-badge">{model}</span>
                     <span>Size: {width}x{height}</span>
                     <span>Images: {num_outputs}</span>
-                    <span>Target: Local</span>
+                    <span>Target: {"Local" if target == "local" else "Remote"}</span>
                 </div>
             </div>
         ''')
@@ -635,8 +746,21 @@ async def generate_img2img(
     # Parse seed
     seed_int = int(seed) if seed and seed.strip() else None
 
+    # Select a device (this Mac / auto / remote-only / specific device)
+    device_service = get_device_distribution_service()
+    device_target = device_service.select_device(target_device)
+    remote_device_id = device_target.device_id
+    is_remote = device_target.is_remote_http and remote_device_id
+    logger.info(f"img2img selected device: {device_target.target_type}" + (f" ({remote_device_id})" if remote_device_id else ""))
+
     # Create job
     from ..services import CreateJobRequest, GeneratorType
+    job_metadata = {"model": model, "type": "img2img", "strength": strength, "guidance_scale": guidance_scale}
+    if remote_device_id:
+        job_metadata["remote_device_id"] = remote_device_id
+        _dev = get_runtime_settings().get_device(remote_device_id)
+        if _dev:
+            job_metadata["remote_device_name"] = _dev.get("name", "Unknown")
     job_request = CreateJobRequest(
         prompt=prompt,
         width=width,
@@ -644,10 +768,10 @@ async def generate_img2img(
         seed=seed_int,
         num_outputs=num_outputs,
         aspect_ratio=aspect_ratio,
-        generator=GeneratorType.LOCAL,
+        generator=GeneratorType.REMOTE if is_remote else GeneratorType.LOCAL,
         source_image_path=f"uploaded_{image.filename}",
         img2img_strength=strength,
-        metadata={"model": model, "type": "img2img", "strength": strength, "guidance_scale": guidance_scale},
+        metadata=job_metadata,
     )
     job = await (await _db()).create_job(job_request)
     logger.info(f"Created img2img job {job.id}")
@@ -662,10 +786,24 @@ async def generate_img2img(
     llm_enhancer.trigger_immediate_unload()
 
     await (await _db()).update_job(job.id, status=ServiceJobStatus.QUEUED)
-    logger.info(f"Queueing img2img generation for job {job.id} on LOCAL (model={model})")
+    logger.info(f"Queueing img2img generation for job {job.id} on {device_target.target_type} (model={model})")
 
-    # Route to correct img2img task based on model selection
-    if "base" in model.lower():
+    # Route to a remote device, or the correct local img2img task by model
+    if is_remote:
+        # Remote HTTP engine (a second Mac reachable over LAN/Tailscale)
+        await device_service.enqueue_task(
+            job_id=job.id,
+            task_fn=run_remote_img2img_task,
+            kwargs=dict(
+                job_id=job.id, device_id=remote_device_id, prompt=prompt,
+                image_data=processed_image, width=width, height=height,
+                seed=seed_int, num_outputs=num_outputs, strength=strength,
+                model=model, negative_prompt=negative_prompt,
+                steps=steps, guidance_scale=guidance_scale, filename=filename
+            ),
+            device_target=device_target,
+        )
+    elif "base" in model.lower():
         # Z-Image Base: supports CFG and negative prompts
         await get_local_generation_queue().put(GenerationTask(
             job_id=job.id,
@@ -2103,6 +2241,284 @@ async def test_lmstudio_connection(request: Request):
     result = await asyncio.to_thread(_test_connection)
     status_code = 200 if result["status"] == "ok" else 502
     return JSONResponse(result, status_code=status_code)
+
+
+# ── Device Management ────────────────────────────────────────────────
+
+
+@router.get("/settings/devices")
+async def list_devices():
+    """List all configured image generation devices."""
+    rs = get_runtime_settings()
+    return {"devices": rs.get_devices()}
+
+
+@router.post("/settings/devices")
+async def add_device(request: Request):
+    """Add a new image generation device."""
+    rs = get_runtime_settings()
+    body = await request.json()
+
+    try:
+        device = rs.add_device(body)
+        return {"status": "created", "device": device}
+    except ValueError as e:
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=400)
+
+
+@router.put("/settings/devices/{device_id}")
+async def update_device(device_id: str, request: Request):
+    """Update an existing device."""
+    rs = get_runtime_settings()
+    body = await request.json()
+
+    try:
+        device = rs.update_device(device_id, body)
+        if device:
+            return {"status": "updated", "device": device}
+        return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+    except ValueError as e:
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=400)
+
+
+@router.delete("/settings/devices/{device_id}")
+async def remove_device(device_id: str):
+    """Remove a device."""
+    rs = get_runtime_settings()
+    if rs.remove_device(device_id):
+        return {"status": "deleted"}
+    return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+
+
+@router.post("/settings/devices/{device_id}/test")
+async def test_device_connection(device_id: str):
+    """Test connectivity to a configured HTTP device."""
+    import httpx
+
+    rs = get_runtime_settings()
+    device = rs.get_device(device_id)
+
+    if not device:
+        return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+
+    device_type = device.get("type")
+    hostname = device.get("hostname", "")
+
+    if device_type == "http":
+        # Test HTTP API connectivity
+        port = device.get("port", 8056)
+        url = f"http://{hostname}:{port}/health"
+
+        try:
+            async with httpx.AsyncClient() as client:
+                resp = await client.get(url, timeout=5.0)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return {
+                        "status": "ok",
+                        "message": f"Connected to {hostname}:{port}",
+                        "details": data,
+                    }
+                return {
+                    "status": "error",
+                    "message": f"Server returned status {resp.status_code}",
+                }
+        except httpx.ConnectError:
+            return JSONResponse({
+                "status": "error",
+                "message": f"Cannot connect to {hostname}:{port}",
+            }, status_code=502)
+        except Exception as e:
+            return JSONResponse({
+                "status": "error",
+                "message": f"Connection failed: {e}",
+            }, status_code=502)
+
+    return JSONResponse({
+        "status": "error",
+        "message": f"Unknown device type: {device_type}",
+    }, status_code=400)
+
+
+# ── Device Service Control (via Control Agent) ──────────────────────
+
+@router.get("/devices/{device_id}/service/status")
+async def get_device_service_status(device_id: str):
+    """Get the service status from a device's control agent."""
+    import httpx
+
+    rs = get_runtime_settings()
+    device = rs.get_device(device_id)
+
+    if not device:
+        return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+
+    if device.get("type") != "http":
+        return JSONResponse({
+            "status": "error",
+            "message": "Service control is only available for HTTP devices"
+        }, status_code=400)
+
+    hostname = device.get("hostname", "")
+    control_port = device.get("control_port", 8421)
+    control_url = f"http://{hostname}:{control_port}/status"
+
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(control_url, timeout=5.0)
+            if resp.status_code == 200:
+                return resp.json()
+            return JSONResponse({
+                "status": "error",
+                "message": f"Control agent returned status {resp.status_code}",
+            }, status_code=502)
+    except httpx.ConnectError:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Control agent not reachable at {hostname}:{control_port}",
+            "control_agent": "unreachable",
+            "generator": {"running": "unknown"}
+        }, status_code=502)
+    except Exception as e:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Failed to contact control agent: {e}",
+        }, status_code=502)
+
+
+@router.post("/devices/{device_id}/service/start")
+async def start_device_service(device_id: str):
+    """Start the generator service on a remote device via control agent."""
+    import httpx
+
+    rs = get_runtime_settings()
+    device = rs.get_device(device_id)
+
+    if not device:
+        return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+
+    if device.get("type") != "http":
+        return JSONResponse({
+            "status": "error",
+            "message": "Service control is only available for HTTP devices"
+        }, status_code=400)
+
+    hostname = device.get("hostname", "")
+    control_port = device.get("control_port", 8421)
+    control_url = f"http://{hostname}:{control_port}/start"
+    device_name = device.get("name", device_id)
+
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(control_url, timeout=30.0)  # Longer timeout for startup
+            if resp.status_code == 200:
+                data = resp.json()
+                logger.info(f"Started generator service on {device_name}: {data}")
+                return data
+            return JSONResponse({
+                "status": "error",
+                "message": f"Control agent returned status {resp.status_code}",
+            }, status_code=502)
+    except httpx.ConnectError:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Control agent not reachable at {hostname}:{control_port}. Is the control agent running?",
+        }, status_code=502)
+    except Exception as e:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Failed to start service: {e}",
+        }, status_code=502)
+
+
+@router.post("/devices/{device_id}/service/stop")
+async def stop_device_service(device_id: str):
+    """Stop the generator service on a remote device via control agent."""
+    import httpx
+
+    rs = get_runtime_settings()
+    device = rs.get_device(device_id)
+
+    if not device:
+        return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+
+    if device.get("type") != "http":
+        return JSONResponse({
+            "status": "error",
+            "message": "Service control is only available for HTTP devices"
+        }, status_code=400)
+
+    hostname = device.get("hostname", "")
+    control_port = device.get("control_port", 8421)
+    control_url = f"http://{hostname}:{control_port}/stop"
+    device_name = device.get("name", device_id)
+
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(control_url, timeout=10.0)
+            if resp.status_code == 200:
+                data = resp.json()
+                logger.info(f"Stopped generator service on {device_name}: {data}")
+                return data
+            return JSONResponse({
+                "status": "error",
+                "message": f"Control agent returned status {resp.status_code}",
+            }, status_code=502)
+    except httpx.ConnectError:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Control agent not reachable at {hostname}:{control_port}",
+        }, status_code=502)
+    except Exception as e:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Failed to stop service: {e}",
+        }, status_code=502)
+
+
+@router.post("/devices/{device_id}/service/restart")
+async def restart_device_service(device_id: str):
+    """Restart the generator service on a remote device via control agent."""
+    import httpx
+
+    rs = get_runtime_settings()
+    device = rs.get_device(device_id)
+
+    if not device:
+        return JSONResponse({"status": "error", "message": "Device not found"}, status_code=404)
+
+    if device.get("type") != "http":
+        return JSONResponse({
+            "status": "error",
+            "message": "Service control is only available for HTTP devices"
+        }, status_code=400)
+
+    hostname = device.get("hostname", "")
+    control_port = device.get("control_port", 8421)
+    control_url = f"http://{hostname}:{control_port}/restart"
+    device_name = device.get("name", device_id)
+
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(control_url, timeout=30.0)  # Longer timeout for restart
+            if resp.status_code == 200:
+                data = resp.json()
+                logger.info(f"Restarted generator service on {device_name}: {data}")
+                return data
+            return JSONResponse({
+                "status": "error",
+                "message": f"Control agent returned status {resp.status_code}",
+            }, status_code=502)
+    except httpx.ConnectError:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Control agent not reachable at {hostname}:{control_port}",
+        }, status_code=502)
+    except Exception as e:
+        return JSONResponse({
+            "status": "error",
+            "message": f"Failed to restart service: {e}",
+        }, status_code=502)
 
 
 # ── Gallery Images JSON (for editor filmstrip) ──────────────────────

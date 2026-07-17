@@ -34,9 +34,10 @@ export ENGINE_OUTPUT_DIR=../studio/outputs
 python local_generator_service.py
 ```
 
-The service binds to `127.0.0.1` only (localhost) by design — it is not meant
-to be exposed to the network. Remote access happens through the Studio, not the
-engine.
+The service binds to `127.0.0.1` only (localhost) by default. To use this machine
+as a **dedicated generation device** for a Studio running on another host, set
+`ENGINE_HOST` to bind to a reachable address (bind it to your Tailscale interface,
+not the open LAN). See [../docs/REMOTE-DEVICES.md](../docs/REMOTE-DEVICES.md).
 
 ## Requirements
 

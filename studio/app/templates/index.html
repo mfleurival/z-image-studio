@@ -192,8 +192,26 @@
                     <option value="zimage-base">Z-Image Base</option>
                     <option value="z-image-turbo" selected>Z-Image Turbo</option>
                 </select>
-                <p class="model-hint">All models run locally on external volume</p>
+                <p class="model-hint">All models run locally — nothing leaves your Mac</p>
             </div>
+        </div>
+
+        <!-- Generate On: Device Selector -->
+        <div class="panel-section">
+            <div class="section-header">
+                <span class="section-label">Generate on</span>
+            </div>
+            <div class="device-selector" id="device-selector">
+                <label class="device-checkbox">
+                    <input type="checkbox" name="devices[]" value="local" form="generate-form" checked onchange="syncTargetDevice()">
+                    <span class="device-label">
+                        <span class="device-name">This Mac</span>
+                        <span class="device-status online"></span>
+                    </span>
+                </label>
+                <!-- Remote devices are populated by loadRemoteDevices() -->
+            </div>
+            <p class="model-hint" id="device-selector-hint">Select one or more engines. Multiple selections round-robin across the fleet.</p>
         </div>
 
         <!-- Generation Settings -->
@@ -690,10 +708,67 @@
         }
     }
 
-    // ── Target device is always local ──────────────────────────────
+    // ── Load remote devices into the "Generate on" selector ─────────
+    async function loadRemoteDevices() {
+        const selector = document.getElementById('device-selector');
+        if (!selector) return;
+        try {
+            const resp = await fetch('/api/settings/devices');
+            const data = await resp.json();
+            const devices = (data.devices || []).filter(function(d) {
+                return d.type === 'http' && d.enabled !== false;
+            });
+            // Remove any previously-injected remote rows
+            selector.querySelectorAll('.device-checkbox[data-remote="1"]').forEach(function(el) { el.remove(); });
+            devices.forEach(function(device) {
+                const label = document.createElement('label');
+                label.className = 'device-checkbox';
+                label.setAttribute('data-remote', '1');
+                const safeName = (device.name || device.id).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                label.innerHTML =
+                    '<input type="checkbox" name="devices[]" value="' + device.id + '" form="generate-form" onchange="syncTargetDevice()">' +
+                    '<span class="device-label">' +
+                    '<span class="device-name">' + safeName + '</span>' +
+                    '<span class="device-status online"></span>' +
+                    '</span>';
+                selector.appendChild(label);
+            });
+            const hint = document.getElementById('device-selector-hint');
+            if (hint && devices.length === 0) {
+                hint.textContent = 'No remote engines configured. Add one in Settings to build a fleet.';
+            }
+            syncTargetDevice();
+        } catch (e) {
+            /* Non-fatal: local generation still works */
+        }
+    }
+
+    // ── Sync Device Selection to target_device field ────────────────
     function syncTargetDevice() {
         const targetDeviceField = document.getElementById('target-device');
-        if (targetDeviceField) targetDeviceField.value = 'local';
+        const localCheckbox = document.querySelector('#device-selector input[value="local"]');
+        const remoteCheckboxes = document.querySelectorAll('#device-selector input[name="devices[]"]:not([value="local"]):checked');
+
+        if (!targetDeviceField) return;
+
+        // Collect selected remote device IDs
+        const selectedRemoteIds = Array.from(remoteCheckboxes).map(function(cb) { return cb.value; });
+        const localSelected = localCheckbox && localCheckbox.checked;
+
+        // Determine target based on what's checked
+        if (selectedRemoteIds.length === 1 && !localSelected) {
+            // Single remote device selected - pass specific device ID
+            targetDeviceField.value = 'remote:' + selectedRemoteIds[0];
+        } else if (selectedRemoteIds.length > 1 && !localSelected) {
+            // Multiple remote devices selected (no local) - round-robin across them
+            targetDeviceField.value = 'remote_multi:' + selectedRemoteIds.join(',');
+        } else if (selectedRemoteIds.length > 0 && localSelected) {
+            // Both local and remote selected - round-robin across this Mac + selected remotes
+            targetDeviceField.value = 'auto_selected:local,' + selectedRemoteIds.join(',');
+        } else {
+            // Default to local (only local checked or nothing checked)
+            targetDeviceField.value = 'local';
+        }
     }
 
     // Prompt history for undo/redo
@@ -1044,7 +1119,8 @@
         // Initialize selected sizes count
         updateSelectedSizesCount();
 
-        // Initialize target_device on page load (always local)
+        // Load remote engines into the "Generate on" selector, then sync target_device
+        loadRemoteDevices();
         syncTargetDevice();
 
         // Check for prompt in URL (from gallery/jobs redirect)

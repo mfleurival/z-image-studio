@@ -61,11 +61,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await db.mark_orphaned_jobs()
 
     # Re-queue any jobs that were interrupted by a restart
-    from app.services.job_manager import JobStatus as ServiceJobStatus
-    from app.routers.api import local_generation_worker
+    from app.services.job_manager import JobStatus as ServiceJobStatus, GeneratorType
+    from app.routers.api import local_generation_worker, remote_http_generation_worker
     from app.services import (
-        get_local_generation_queue, GenerationTask,
-        run_local_txt2img_task, run_zimage_base_task,
+        get_local_generation_queue, get_remote_http_generation_queue, GenerationTask,
+        run_local_txt2img_task, run_zimage_base_task, run_remote_http_task,
     )
 
     interrupted_jobs = await db.list_jobs(limit=100, status=ServiceJobStatus.PROCESSING)
@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if interrupted_jobs:
         logger.info(f"Found {len(interrupted_jobs)} interrupted jobs to re-queue")
         local_queue = get_local_generation_queue()
+        remote_queue = get_remote_http_generation_queue()
 
         for job in interrupted_jobs:
             # Reset status to QUEUED
@@ -81,7 +82,29 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
             model = job.metadata.get("model", "zimage-turbo")
 
-            # Determine which local task to use based on model
+            if job.generator == GeneratorType.REMOTE:
+                # Remote HTTP job: re-queue to the remote worker if we still know the device
+                device_id = job.metadata.get("remote_device_id")
+                if device_id:
+                    await remote_queue.put(GenerationTask(
+                        job_id=job.id,
+                        task_fn=run_remote_http_task,
+                        kwargs=dict(
+                            job_id=job.id, device_id=device_id,
+                            prompt=job.original_prompt,
+                            width=job.width, height=job.height,
+                            seed=job.seed, num_outputs=job.num_outputs,
+                            model=model, filename=None
+                        )
+                    ))
+                    logger.info(f"Re-queued REMOTE job {job.id} to device {device_id}")
+                else:
+                    logger.warning(f"Cannot re-queue REMOTE job {job.id}: no device_id in metadata")
+                    await db.update_job(job.id, status=ServiceJobStatus.FAILED,
+                                        error="Lost device info during restart")
+                continue
+
+            # Local job: determine which local task to use based on model
             if "base" in model.lower():
                 task_fn = run_zimage_base_task
                 kwargs = dict(
@@ -105,10 +128,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await local_queue.put(GenerationTask(job_id=job.id, task_fn=task_fn, kwargs=kwargs))
             logger.info(f"Re-queued job {job.id} (model={model})")
 
-    # Start the local generation queue worker
+    # Start the device-specific generation queue workers
     local_worker_task = asyncio.create_task(local_generation_worker())
+    remote_http_worker_task = asyncio.create_task(remote_http_generation_worker())
 
-    logger.info("Started local generation queue worker")
+    logger.info("Started local + remote HTTP generation queue workers")
 
     # Start filesystem watcher for externally-generated images
     async def image_scan_worker():
@@ -143,10 +167,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Shutting down queue workers...")
 
     local_worker_task.cancel()
+    remote_http_worker_task.cancel()
     image_scan_task.cancel()
 
     # Wait for all workers to finish
-    for task, name in [(local_worker_task, "LOCAL"), (image_scan_task, "IMAGE SCAN")]:
+    for task, name in [(local_worker_task, "LOCAL"), (remote_http_worker_task, "REMOTE HTTP"), (image_scan_task, "IMAGE SCAN")]:
         try:
             await task
         except asyncio.CancelledError:
