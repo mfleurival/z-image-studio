@@ -9,6 +9,21 @@ leaving your machine.
 > Bring-your-own-models, MIT-licensed. The Studio orchestrates image models; it
 > doesn't ship the weights.
 
+## Preview
+
+![The Z-Image Studio interface](docs/images/studio.jpg)
+
+Everything below was generated locally with Z-Image Turbo. No cloud calls, no
+touch-ups. These started as an experiment to see how far Z-Image could go with
+long, highly detailed prompts (more on that in the
+[case study](https://mandelson.co/case-studies/z-image-studio/)):
+
+![Sample images generated with Z-Image Studio](docs/images/samples.jpg)
+
+Every generation lands in a searchable gallery with its prompt attached:
+
+![The Z-Image Studio gallery](docs/images/gallery.jpg)
+
 ## What it does
 
 - **Generate** with Z-Image Turbo (fast) or Z-Image Base (CFG + negative prompts)
